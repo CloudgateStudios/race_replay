@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.12.2](https://github.com/CloudgateStudios/race_replay/compare/0.12.1...0.12.2) (2026-12-10)
+
+### Features
+
+- **scraper:** add myraceresult provider for my.raceresult.com events ([#116](https://github.com/CloudgateStudios/race_replay/issues/116)) ([bdb7b32](https://github.com/CloudgateStudios/race_replay/commit/bdb7b324af8f130d028a0a6268ddecbbe97761d4))
+- **scraper:** add raceresults360 provider for Trinity Timing events ([#179](https://github.com/CloudgateStudios/race_replay/issues/179)) ([ea9611a](https://github.com/CloudgateStudios/race_replay/commit/ea9611ac8e37443cb315bc6ce1ffdc39cfb149c4))
+
+### Bug Fixes
+
+- **ingest:** size pg pool to worker count to stop P2028 failures ([#176](https://github.com/CloudgateStudios/race_replay/issues/176)) ([d0b1e39](https://github.com/CloudgateStudios/race_replay/commit/d0b1e39d21086e062d83aa9d6c65a4a131292fa8))
+
 ### [0.12.1](https://github.com/CloudgateStudios/race_replay/compare/0.12.0...0.12.1) (2026-09-16)
 
 ## [0.12.0](https://github.com/CloudgateStudios/race_replay/compare/0.11.4...0.12.0) (2026-08-04)

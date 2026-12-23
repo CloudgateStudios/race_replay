@@ -40,11 +40,11 @@
     "@vitest/coverage-v8": "^5.1.2",
     "depcheck": "^1.4.7",
     "eslint": "^10.17.0",
-    "eslint-config-next": "16.5.1",
-    "prettier": "^3.10.2",
+    "eslint-config-next": "16.5.3",
+    "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6",
     "vitest": "^5.0.0"
   }

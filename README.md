@@ -284,8 +284,6 @@ The Validate Code job only covers `app/`. Scraper tests are not run in CI — ru
 
 Dependabot runs weekly and groups dependency updates into bundled PRs.
 
-A Claude Code workflow (`.github/workflows/claude.yml`) runs when an issue gets the `claude` label or a comment mentions `@claude`.
-
 ---
 
 ## Spelling Dictionaries

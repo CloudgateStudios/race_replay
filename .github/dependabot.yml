@@ -6,6 +6,14 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 10
+    # Prisma 8 replaces @prisma/client with a new ORM and migration format, so
+    # moving to it is a planned migration, not a routine bump. Remove these
+    # ignores when we take that on.
+    ignore:
+      - dependency-name: "prisma"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@prisma/*"
+        update-types: ["version-update:semver-major"]
     groups:
       prisma:
         patterns:

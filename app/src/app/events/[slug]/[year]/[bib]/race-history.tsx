@@ -1,0 +1,182 @@
+import Link from "next/link";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import type { AthleteWithSegments } from "@/lib/events";
+import { formatSeconds, netColor, netLabel, rankLabel, sumNet } from "@/lib/formatting";
+import { prisma } from "@/lib/prisma";
+
+/** Finds the same athlete, matched by normalized name, in other years of a race. */
+export async function getRaceHistory(athlete: AthleteWithSegments, raceId: number, year: number) {
+  if (!athlete.normalizedName) return [];
+  return prisma.athlete.findMany({
+    where: {
+      normalizedName: athlete.normalizedName,
+      event: { raceId, year: { not: year } },
+    },
+    select: {
+      bib: true,
+      finishTime: true,
+      finishSeconds: true,
+      overallRank: true,
+      genderRank: true,
+      divisionRank: true,
+      event: { select: { year: true } },
+      segments: { select: { net: true } },
+    },
+    orderBy: { event: { year: "asc" } },
+  });
+}
+
+interface Props {
+  slug: string;
+  raceName: string;
+  year: number;
+  athlete: AthleteWithSegments;
+  history: Awaited<ReturnType<typeof getRaceHistory>>;
+}
+
+/** Year-by-year results, with each other year compared to this one. */
+export function RaceHistory({ slug, raceName, year, athlete, history }: Props) {
+  const rows = [
+    {
+      eventYear: year,
+      finishTime: athlete.finishTime,
+      finishSeconds: athlete.finishSeconds,
+      overallRank: athlete.overallRank,
+      genderRank: athlete.genderRank,
+      divisionRank: athlete.divisionRank,
+      net: sumNet(athlete.segments),
+      bib: athlete.bib,
+      isCurrent: true,
+    },
+    ...history.map((h) => ({
+      eventYear: h.event.year,
+      finishTime: h.finishTime,
+      finishSeconds: h.finishSeconds,
+      overallRank: h.overallRank,
+      genderRank: h.genderRank,
+      divisionRank: h.divisionRank,
+      net: sumNet(h.segments),
+      bib: h.bib,
+      isCurrent: false,
+    })),
+  ].sort((a, b) => b.eventYear - a.eventYear);
+
+  const currentRow = rows.find((r) => r.isCurrent)!;
+
+  return (
+    <div className="mb-8">
+      <h2 className="mb-3 text-xl font-semibold">Race History at {raceName}</h2>
+      <div className="overflow-x-auto rounded-md border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Year</TableHead>
+              <TableHead className="text-right">Finish Time</TableHead>
+              <TableHead className="text-right">Overall</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Gender</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Division</TableHead>
+              <TableHead className="text-center">Net Passes</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => {
+              // Compute deltas vs the current year for historical rows.
+              // All three deltas describe the current race relative to the
+              // historical row: positive = current was better (faster time,
+              // higher rank, more net passes).
+              const timeDeltaSecs =
+                !row.isCurrent && row.finishSeconds != null && currentRow.finishSeconds != null
+                  ? row.finishSeconds - currentRow.finishSeconds
+                  : null;
+              const rankDelta =
+                !row.isCurrent && row.overallRank != null && currentRow.overallRank != null
+                  ? row.overallRank - currentRow.overallRank
+                  : null;
+              const netDelta = !row.isCurrent ? currentRow.net - row.net : null;
+
+              return (
+                <TableRow
+                  key={`${row.eventYear}-${row.bib}`}
+                  className={row.isCurrent ? "bg-muted/30 font-medium" : undefined}
+                >
+                  <TableCell>
+                    {row.eventYear}{" "}
+                    {row.isCurrent && (
+                      <span className="text-muted-foreground text-xs font-normal">(this race)</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-sm tabular-nums">
+                    {row.finishTime ?? "—"}
+                    {timeDeltaSecs !== null && (
+                      <div
+                        className={`text-xs font-normal ${timeDeltaSecs > 0 ? "text-green-600" : timeDeltaSecs < 0 ? "text-red-500" : "text-muted-foreground"}`}
+                      >
+                        {timeDeltaSecs > 0
+                          ? `▲ ${formatSeconds(Math.abs(timeDeltaSecs))} faster`
+                          : timeDeltaSecs < 0
+                            ? `▼ ${formatSeconds(Math.abs(timeDeltaSecs))} slower`
+                            : "same time"}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {rankLabel(row.overallRank) ?? "—"}
+                    {rankDelta !== null && (
+                      <div
+                        className={`text-xs font-normal ${rankDelta > 0 ? "text-green-600" : rankDelta < 0 ? "text-red-500" : "text-muted-foreground"}`}
+                      >
+                        {rankDelta > 0
+                          ? `↑ ${rankDelta.toLocaleString()} places`
+                          : rankDelta < 0
+                            ? `↓ ${Math.abs(rankDelta).toLocaleString()} places`
+                            : "same rank"}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="hidden text-right tabular-nums sm:table-cell">
+                    {rankLabel(row.genderRank) ?? "—"}
+                  </TableCell>
+                  <TableCell className="hidden text-right tabular-nums sm:table-cell">
+                    {rankLabel(row.divisionRank) ?? "—"}
+                  </TableCell>
+                  <TableCell className={`text-center font-bold tabular-nums ${netColor(row.net)}`}>
+                    {netLabel(row.net)}
+                    {netDelta !== null && (
+                      <div
+                        className={`text-xs font-normal ${netDelta > 0 ? "text-green-600" : netDelta < 0 ? "text-red-500" : "text-muted-foreground"}`}
+                      >
+                        {netDelta > 0
+                          ? `+${netDelta} more`
+                          : netDelta < 0
+                            ? `${netDelta} fewer`
+                            : "same"}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {!row.isCurrent && (
+                      <Link
+                        href={`/events/${slug}/${row.eventYear}/${row.bib}`}
+                        className="text-muted-foreground hover:text-foreground hover:bg-muted inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors"
+                      >
+                        View {row.eventYear} →
+                      </Link>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}

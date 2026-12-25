@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
-import { formatSeconds, netColor, netLabel } from "@/lib/formatting";
-
-export const revalidate = 3600;
+import { getAthlete, getEvent } from "@/lib/events";
+import { formatSeconds, netColor, netLabel, rankLabel, sumNet } from "@/lib/formatting";
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Badge } from "@/components/ui/badge";
 import { ShareButton } from "@/components/share-button";
 import {
@@ -14,23 +13,27 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { getRaceHistory, RaceHistory } from "./race-history";
+
+export const revalidate = 3600;
 
 interface Props {
   params: Promise<{ slug: string; year: string; bib: string }>;
 }
 
+// Prerender nothing at build time, but opt in to caching: without
+// generateStaticParams, Next.js ignores `revalidate` on a dynamic route and
+// renders it on every request.
+export function generateStaticParams() {
+  return [];
+}
+
 export async function generateMetadata({ params }: Props) {
   const { slug, year, bib } = await params;
-  const yearNum = parseInt(year, 10);
-  if (Number.isNaN(yearNum)) return { title: "Not Found" };
-  const race = await prisma.race.findUnique({ where: { slug } });
-  if (!race) return { title: "Not Found" };
-  const event = await prisma.event.findUnique({
-    where: { raceId_year: { raceId: race.id, year: yearNum } },
-  });
-  const athlete = event
-    ? await prisma.athlete.findUnique({ where: { eventId_bib: { eventId: event.id, bib } } })
-    : null;
+  const event = await getEvent(slug, parseInt(year, 10));
+  if (!event) return { title: "Not Found" };
+  const race = event.race;
+  const athlete = await getAthlete(event.id, bib);
   const athleteName = athlete?.name ?? `Bib ${bib}`;
   const rankStr = athlete?.overallRank ? `#${athlete.overallRank} overall` : null;
   const timeStr = athlete?.finishTime ?? null;
@@ -51,48 +54,15 @@ export default async function AthletePage({ params }: Props) {
   const year = parseInt(yearStr, 10);
   if (isNaN(year)) notFound();
 
-  const race = await prisma.race.findUnique({ where: { slug } });
-  if (!race) notFound();
-
-  const event = await prisma.event.findUnique({
-    where: { raceId_year: { raceId: race.id, year } },
-    include: { segments: { orderBy: { displayOrder: "asc" } } },
-  });
+  const event = await getEvent(slug, year);
   if (!event) notFound();
+  const race = event.race;
 
-  const athlete = await prisma.athlete.findUnique({
-    where: { eventId_bib: { eventId: event.id, bib } },
-    include: {
-      segments: {
-        include: { segment: true },
-        orderBy: { segment: { displayOrder: "asc" } },
-      },
-    },
-  });
+  const athlete = await getAthlete(event.id, bib);
   if (!athlete) notFound();
 
-  // Multi-year history — find other appearances by this athlete in the same race
-  const raceHistory = athlete.normalizedName
-    ? await prisma.athlete.findMany({
-        where: {
-          normalizedName: athlete.normalizedName,
-          event: { raceId: race.id, year: { not: year } },
-        },
-        select: {
-          bib: true,
-          finishTime: true,
-          finishSeconds: true,
-          overallRank: true,
-          genderRank: true,
-          divisionRank: true,
-          event: { select: { year: true } },
-          segments: { select: { net: true } },
-        },
-        orderBy: { event: { year: "asc" } },
-      })
-    : [];
-
-  const overallNet = athlete.segments.reduce((sum, s) => sum + (s.net ?? 0), 0);
+  const raceHistory = await getRaceHistory(athlete, race.id, year);
+  const overallNet = sumNet(athlete.segments);
 
   // Pre-compute cumulative times in segment display order so we can reference
   // them by index in the render — avoids mutating a variable inside JSX which
@@ -112,22 +82,13 @@ export default async function AthletePage({ params }: Props) {
 
   return (
     <div>
-      {/* Breadcrumb */}
-      <div className="text-muted-foreground mb-1 text-sm">
-        <Link href="/" className="hover:text-primary transition-colors">
-          All races
-        </Link>
-        <span className="mx-1">›</span>
-        <Link href={`/events/${slug}`} className="hover:text-primary transition-colors">
-          {race.name}
-        </Link>
-        <span className="mx-1">›</span>
-        <Link href={`/events/${slug}/${year}`} className="hover:text-primary transition-colors">
-          {year}
-        </Link>
-        <span className="mx-1">›</span>
-        <span className="text-foreground">Bib {bib}</span>
-      </div>
+      <Breadcrumbs
+        items={[
+          { label: race.name, href: `/events/${slug}` },
+          { label: String(year), href: `/events/${slug}/${year}` },
+          { label: `Bib ${bib}` },
+        ]}
+      />
 
       {/* Athlete header */}
       <div className="mt-3 mb-8">
@@ -156,196 +117,28 @@ export default async function AthletePage({ params }: Props) {
 
       {/* Rank summary — gender/division label includes the category value */}
       <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="bg-card flex flex-col justify-between rounded-xl border p-4 shadow-sm">
-          <div>
-            <p className="text-muted-foreground text-sm">Finish Time</p>
-          </div>
-          <p
-            className={`mt-1 text-2xl font-bold tabular-nums ${athlete.finishTime == null ? "text-muted-foreground" : ""}`}
-          >
-            {athlete.finishTime ?? "—"}
-          </p>
-        </div>
-        <div className="bg-card flex flex-col justify-between rounded-xl border p-4 shadow-sm">
-          <div>
-            <p className="text-muted-foreground text-sm">Overall Rank</p>
-          </div>
-          <p
-            className={`mt-1 text-2xl font-bold tabular-nums ${athlete.overallRank == null ? "text-muted-foreground" : ""}`}
-          >
-            {athlete.overallRank != null ? `#${athlete.overallRank.toLocaleString()}` : "—"}
-          </p>
-        </div>
-        <div className="bg-card flex flex-col justify-between rounded-xl border p-4 shadow-sm">
-          <div>
-            <p className="text-muted-foreground text-sm">Gender Rank</p>
-            {athlete.gender && <p className="text-muted-foreground text-xs">{athlete.gender}</p>}
-          </div>
-          <p
-            className={`mt-1 text-2xl font-bold tabular-nums ${athlete.genderRank == null ? "text-muted-foreground" : ""}`}
-          >
-            {athlete.genderRank != null ? `#${athlete.genderRank.toLocaleString()}` : "—"}
-          </p>
-        </div>
-        <div className="bg-card flex flex-col justify-between rounded-xl border p-4 shadow-sm">
-          <div>
-            <p className="text-muted-foreground text-sm">Division Rank</p>
-            {athlete.division && (
-              <p className="text-muted-foreground text-xs">{athlete.division}</p>
-            )}
-          </div>
-          <p
-            className={`mt-1 text-2xl font-bold tabular-nums ${athlete.divisionRank == null ? "text-muted-foreground" : ""}`}
-          >
-            {athlete.divisionRank != null ? `#${athlete.divisionRank.toLocaleString()}` : "—"}
-          </p>
-        </div>
+        <StatCard label="Finish Time" value={athlete.finishTime} />
+        <StatCard label="Overall Rank" value={rankLabel(athlete.overallRank)} />
+        <StatCard
+          label="Gender Rank"
+          detail={athlete.gender}
+          value={rankLabel(athlete.genderRank)}
+        />
+        <StatCard
+          label="Division Rank"
+          detail={athlete.division}
+          value={rankLabel(athlete.divisionRank)}
+        />
       </div>
 
-      {/* Race history — only shown when this athlete has prior/future years */}
       {raceHistory.length > 0 && (
-        <div className="mb-8">
-          <h2 className="mb-3 text-xl font-semibold">Race History at {race.name}</h2>
-          <div className="overflow-x-auto rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Year</TableHead>
-                  <TableHead className="text-right">Finish Time</TableHead>
-                  <TableHead className="text-right">Overall</TableHead>
-                  <TableHead className="hidden text-right sm:table-cell">Gender</TableHead>
-                  <TableHead className="hidden text-right sm:table-cell">Division</TableHead>
-                  <TableHead className="text-center">Net Passes</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(() => {
-                  const rows = [
-                    {
-                      eventYear: year,
-                      finishTime: athlete.finishTime,
-                      finishSeconds: athlete.finishSeconds,
-                      overallRank: athlete.overallRank,
-                      genderRank: athlete.genderRank,
-                      divisionRank: athlete.divisionRank,
-                      net: overallNet,
-                      bib: athlete.bib,
-                      isCurrent: true,
-                    },
-                    ...raceHistory.map((h) => ({
-                      eventYear: h.event.year,
-                      finishTime: h.finishTime,
-                      finishSeconds: h.finishSeconds,
-                      overallRank: h.overallRank,
-                      genderRank: h.genderRank,
-                      divisionRank: h.divisionRank,
-                      net: h.segments.reduce((sum, s) => sum + (s.net ?? 0), 0),
-                      bib: h.bib,
-                      isCurrent: false,
-                    })),
-                  ].sort((a, b) => b.eventYear - a.eventYear);
-
-                  const currentRow = rows.find((r) => r.isCurrent)!;
-
-                  return rows.map((row) => {
-                    // Compute deltas vs the current year for historical rows.
-                    // All three deltas describe the current race relative to the
-                    // historical row: positive = current was better (faster time,
-                    // higher rank, more net passes).
-                    const timeDeltaSecs =
-                      !row.isCurrent &&
-                      row.finishSeconds != null &&
-                      currentRow.finishSeconds != null
-                        ? row.finishSeconds - currentRow.finishSeconds
-                        : null;
-                    const rankDelta =
-                      !row.isCurrent && row.overallRank != null && currentRow.overallRank != null
-                        ? row.overallRank - currentRow.overallRank
-                        : null;
-                    const netDelta = !row.isCurrent ? currentRow.net - row.net : null;
-
-                    return (
-                      <TableRow
-                        key={`${row.eventYear}-${row.bib}`}
-                        className={row.isCurrent ? "bg-muted/30 font-medium" : undefined}
-                      >
-                        <TableCell>
-                          {row.eventYear}{" "}
-                          {row.isCurrent && (
-                            <span className="text-muted-foreground text-xs font-normal">
-                              (this race)
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right font-mono text-sm tabular-nums">
-                          {row.finishTime ?? "—"}
-                          {timeDeltaSecs !== null && (
-                            <div
-                              className={`text-xs font-normal ${timeDeltaSecs > 0 ? "text-green-600" : timeDeltaSecs < 0 ? "text-red-500" : "text-muted-foreground"}`}
-                            >
-                              {timeDeltaSecs > 0
-                                ? `▲ ${formatSeconds(Math.abs(timeDeltaSecs))} faster`
-                                : timeDeltaSecs < 0
-                                  ? `▼ ${formatSeconds(Math.abs(timeDeltaSecs))} slower`
-                                  : "same time"}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {row.overallRank != null ? `#${row.overallRank.toLocaleString()}` : "—"}
-                          {rankDelta !== null && (
-                            <div
-                              className={`text-xs font-normal ${rankDelta > 0 ? "text-green-600" : rankDelta < 0 ? "text-red-500" : "text-muted-foreground"}`}
-                            >
-                              {rankDelta > 0
-                                ? `↑ ${rankDelta.toLocaleString()} places`
-                                : rankDelta < 0
-                                  ? `↓ ${Math.abs(rankDelta).toLocaleString()} places`
-                                  : "same rank"}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="hidden text-right tabular-nums sm:table-cell">
-                          {row.genderRank != null ? `#${row.genderRank.toLocaleString()}` : "—"}
-                        </TableCell>
-                        <TableCell className="hidden text-right tabular-nums sm:table-cell">
-                          {row.divisionRank != null ? `#${row.divisionRank.toLocaleString()}` : "—"}
-                        </TableCell>
-                        <TableCell
-                          className={`text-center font-bold tabular-nums ${netColor(row.net)}`}
-                        >
-                          {netLabel(row.net)}
-                          {netDelta !== null && (
-                            <div
-                              className={`text-xs font-normal ${netDelta > 0 ? "text-green-600" : netDelta < 0 ? "text-red-500" : "text-muted-foreground"}`}
-                            >
-                              {netDelta > 0
-                                ? `+${netDelta} more`
-                                : netDelta < 0
-                                  ? `${netDelta} fewer`
-                                  : "same"}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {!row.isCurrent && (
-                            <Link
-                              href={`/events/${slug}/${row.eventYear}/${row.bib}`}
-                              className="text-muted-foreground hover:text-foreground hover:bg-muted inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors"
-                            >
-                              View {row.eventYear} →
-                            </Link>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  });
-                })()}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
+        <RaceHistory
+          slug={slug}
+          raceName={race.name}
+          year={year}
+          athlete={athlete}
+          history={raceHistory}
+        />
       )}
 
       {/* Passing breakdown */}
@@ -411,6 +204,30 @@ export default async function AthletePage({ params }: Props) {
       >
         ← Back to {race.name} {year} results
       </Link>
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  detail,
+  value,
+}: {
+  label: string;
+  detail?: string;
+  value: string | null;
+}) {
+  return (
+    <div className="bg-card flex flex-col justify-between rounded-xl border p-4 shadow-sm">
+      <div>
+        <p className="text-muted-foreground text-sm">{label}</p>
+        {detail && <p className="text-muted-foreground text-xs">{detail}</p>}
+      </div>
+      <p
+        className={`mt-1 text-2xl font-bold tabular-nums ${value == null ? "text-muted-foreground" : ""}`}
+      >
+        {value ?? "—"}
+      </p>
     </div>
   );
 }

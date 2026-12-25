@@ -48,3 +48,27 @@ export function netLabel(net: number | null): string {
   if (net > 0) return `+${net}`;
   return String(net);
 }
+
+/**
+ * Formats a race date, e.g. "August 3, 2025" or, with month "short",
+ * "Aug 3, 2025". Dates are stored without a time, so they are read as UTC to
+ * avoid showing the previous day in western time zones.
+ */
+export function formatDate(date: Date, month: "long" | "short" = "long"): string {
+  return date.toLocaleDateString("en-US", {
+    month,
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** Adds up net passes across legs, counting legs without data as zero. */
+export function sumNet(segments: { net: number | null }[]): number {
+  return segments.reduce((sum, s) => sum + (s.net ?? 0), 0);
+}
+
+/** Formats a finishing position as "#1,234", or null without one. */
+export function rankLabel(rank: number | null): string | null {
+  return rank == null ? null : `#${rank.toLocaleString()}`;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { useTransition, useCallback, useRef } from "react";
+import { useTransition } from "react";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useDebouncedCallback } from "@/lib/use-debounced-callback";
 
 interface Props {
   genders: string[];
@@ -21,32 +22,25 @@ export function EventFilters({ genders, divisions }: Props) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [, startTransition] = useTransition();
-  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const updateParam = useCallback(
-    (key: string, value: string) => {
-      const params = new URLSearchParams(searchParams.toString());
-      if (value && value !== "all") {
-        params.set(key, value);
-      } else {
-        params.delete(key);
-      }
-      params.delete("page");
-      startTransition(() => {
-        router.push(`${pathname}?${params.toString()}`, { scroll: false });
-      });
-    },
-    [router, pathname, searchParams]
-  );
+  function updateParam(key: string, value: string, method: "push" | "replace" = "push") {
+    const params = new URLSearchParams(searchParams.toString());
+    if (value && value !== "all") {
+      params.set(key, value);
+    } else {
+      params.delete(key);
+    }
+    params.delete("page");
+    startTransition(() => {
+      router[method](`${pathname}?${params.toString()}`, { scroll: false });
+    });
+  }
 
-  // Debounced variant for the text search box — waits 200ms after the user
-  // stops typing before pushing to the router to reduce excessive URL updates.
-  const updateSearchDebounced = useCallback(
-    (value: string) => {
-      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
-      searchDebounceRef.current = setTimeout(() => updateParam("q", value), 200);
-    },
-    [updateParam]
+  // Wait until typing pauses, and replace rather than push so a search doesn't
+  // leave a trail of partial queries behind the Back button.
+  const updateSearch = useDebouncedCallback(
+    (value: string) => updateParam("q", value, "replace"),
+    200
   );
 
   const genderValue: string = searchParams.get("gender") ?? "all";
@@ -63,7 +57,7 @@ export function EventFilters({ genders, divisions }: Props) {
           <Input
             placeholder="Name or bib…"
             defaultValue={searchParams.get("q") ?? ""}
-            onChange={(e) => updateSearchDebounced(e.target.value)}
+            onChange={(e) => updateSearch(e.target.value)}
             className="w-56"
           />
         </div>

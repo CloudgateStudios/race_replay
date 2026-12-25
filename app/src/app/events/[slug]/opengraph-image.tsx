@@ -17,16 +17,13 @@ export default async function Image({ params }: Props) {
   const race = await prisma.race.findUnique({
     where: { slug },
     include: {
-      events: {
-        orderBy: { year: "desc" },
-        include: { _count: { select: { athletes: true } } },
-      },
+      events: { orderBy: { year: "desc" } },
     },
   });
 
   const raceName = race?.name ?? "Race Replay";
   const raceType = race?.events[0]?.type === "TRIATHLON" ? "Triathlon" : "Road Race";
-  const totalAthletes = race?.events.reduce((sum, e) => sum + e._count.athletes, 0) ?? 0;
+  const totalAthletes = race?.events.reduce((sum, e) => sum + (e.totalCount ?? 0), 0) ?? 0;
   const yearCount = race?.events.length ?? 0;
   const fonts = await loadOgFonts();
 
@@ -62,7 +59,7 @@ export default async function Image({ params }: Props) {
               {String(e.year)}
             </span>
             <span style={{ color: "#a3a3a3", fontSize: "13px", fontWeight: 500 }}>
-              {e._count.athletes.toLocaleString()}
+              {(e.totalCount ?? 0).toLocaleString()}
             </span>
           </div>
         ))}

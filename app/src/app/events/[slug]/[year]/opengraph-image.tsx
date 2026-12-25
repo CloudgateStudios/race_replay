@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { formatDate } from "@/lib/formatting";
 import { prisma } from "@/lib/prisma";
 import { loadOgFonts } from "@/lib/og-fonts";
 import { OgCard } from "@/lib/og-card";
@@ -23,20 +24,11 @@ export default async function Image({ params }: Props) {
         })
       : null;
 
-  const totalAthletes = event ? await prisma.athlete.count({ where: { eventId: event.id } }) : 0;
-  const finisherCount = event
-    ? await prisma.athlete.count({ where: { eventId: event.id, status: "FIN" } })
-    : 0;
+  const totalAthletes = event?.totalCount ?? 0;
+  const finisherCount = event?.finisherCount ?? 0;
   const finishPct = totalAthletes > 0 ? ((finisherCount / totalAthletes) * 100).toFixed(1) : "0.0";
 
-  const eventDate = event
-    ? new Date(event.date).toLocaleDateString("en-US", {
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-        timeZone: "UTC",
-      })
-    : "";
+  const eventDate = event ? formatDate(event.date) : "";
 
   const fonts = await loadOgFonts();
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, TrendingUp } from "lucide-react";
+import { formatDate } from "@/lib/formatting";
 import { prisma } from "@/lib/prisma";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -12,10 +13,7 @@ export default async function HomePage() {
   const latestEvents = await prisma.event.findMany({
     take: 3,
     orderBy: { date: "desc" },
-    include: {
-      race: true,
-      _count: { select: { athletes: true } },
-    },
+    include: { race: true },
   });
 
   return (
@@ -117,20 +115,13 @@ export default async function HomePage() {
                     <h3 className="group-hover:text-primary truncate leading-snug font-semibold transition-colors">
                       {event.race.name}
                     </h3>
-                    <p className="text-muted-foreground text-sm">
-                      {new Date(event.date).toLocaleDateString("en-US", {
-                        month: "long",
-                        day: "numeric",
-                        year: "numeric",
-                        timeZone: "UTC",
-                      })}
-                    </p>
+                    <p className="text-muted-foreground text-sm">{formatDate(event.date)}</p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   <Badge variant="secondary">
-                    {event._count.athletes.toLocaleString()} athletes
+                    {(event.totalCount ?? 0).toLocaleString()} athletes
                   </Badge>
                 </div>
               </Link>

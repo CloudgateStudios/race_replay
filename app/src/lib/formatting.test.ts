@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatSeconds, netColor, netLabel } from "./formatting";
+import { formatSeconds, netColor, netLabel, formatDate, rankLabel, sumNet } from "./formatting";
 
 // ─── formatSeconds ────────────────────────────────────────────────────────────
 
@@ -91,5 +91,29 @@ describe("netLabel", () => {
   it("returns negative values as-is", () => {
     expect(netLabel(-1)).toBe("-1");
     expect(netLabel(-42)).toBe("-42");
+  });
+});
+
+describe("formatDate", () => {
+  it("uses the stored calendar day regardless of time zone", () => {
+    expect(formatDate(new Date("2025-08-03T00:00:00Z"))).toBe("August 3, 2025");
+  });
+
+  it("supports short months", () => {
+    expect(formatDate(new Date("2025-08-03T00:00:00Z"), "short")).toBe("Aug 3, 2025");
+  });
+});
+
+describe("sumNet", () => {
+  it("treats missing legs as zero", () => {
+    expect(sumNet([{ net: 5 }, { net: null }, { net: -2 }])).toBe(3);
+    expect(sumNet([])).toBe(0);
+  });
+});
+
+describe("rankLabel", () => {
+  it("formats a rank, or returns null without one", () => {
+    expect(rankLabel(1234)).toBe("#1,234");
+    expect(rankLabel(null)).toBeNull();
   });
 });

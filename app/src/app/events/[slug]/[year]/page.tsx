@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import { Gender } from "@/generated/prisma/client";
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -15,6 +16,9 @@ import {
 import { EventFilters } from "./filters";
 import { EventFunnel } from "./funnel";
 import { SortHeader } from "./sort-header";
+import { getEvent, getEventSummary } from "@/lib/events";
+import { netColor, netLabel, sumNet } from "@/lib/formatting";
+import { BASE_URL } from "@/lib/site";
 import { first, positiveInt } from "@/lib/search-params";
 
 const PAGE_SIZE = 50;
@@ -37,20 +41,9 @@ const SORTABLE_COLUMNS: Record<string, { key: string; nullable: boolean }> = {
 
 export async function generateMetadata({ params }: Props) {
   const { slug, year } = await params;
-  const yearNum = parseInt(year, 10);
-  if (Number.isNaN(yearNum)) return { title: "Not Found" };
-  const event = await prisma.event.findFirst({
-    where: { year: yearNum, race: { slug } },
-    include: { race: { select: { name: true } } },
-  });
+  const event = await getEvent(slug, parseInt(year, 10));
   if (!event) return { title: "Not Found" };
-  const athleteStats = await prisma.athlete.groupBy({
-    by: ["status"],
-    where: { eventId: event.id },
-    _count: { id: true },
-  });
-  const totalAthletes = athleteStats.reduce((sum, g) => sum + g._count.id, 0);
-  const finisherCount = athleteStats.find((g) => g.status === "FIN")?._count.id ?? 0;
+  const { totalAthletes, finisherCount } = await getEventSummary(event);
   const finishPct = totalAthletes > 0 ? ((finisherCount / totalAthletes) * 100).toFixed(1) : "0";
   const title = `${event.race.name} ${year}`;
   const description = `${event.race.name} ${year} results — ${totalAthletes.toLocaleString()} athletes, ${finisherCount.toLocaleString()} finishers (${finishPct}%). See leg-by-leg passing data on Race Replay.`;
@@ -78,13 +71,7 @@ export default async function EventPage({ params, searchParams }: Props) {
   const dir: "asc" | "desc" = first(sp.dir) === "desc" ? "desc" : "asc";
   const page = positiveInt(sp.page, 1);
 
-  const event = await prisma.event.findFirst({
-    where: { year, race: { slug } },
-    include: {
-      race: { select: { id: true, name: true, slug: true } },
-      segments: { orderBy: { displayOrder: "asc" } },
-    },
-  });
+  const event = await getEvent(slug, year);
   if (!event) notFound();
 
   const race = event.race;
@@ -108,61 +95,35 @@ export default async function EventPage({ params, searchParams }: Props) {
     [sortCol.key]: sortCol.nullable ? { sort: dir, nulls: "last" as const } : dir,
   };
 
-  // Single groupBy replaces N individual count queries for each segment
-  const segmentCountsRaw = await prisma.athleteSegment.groupBy({
-    by: ["segmentId"],
-    where: { segmentId: { in: event.segments.map((s) => s.id) }, timeSeconds: { not: null } },
-    _count: { id: true },
-  });
-  const segmentCounts = event.segments.map((seg) => ({
-    segmentId: seg.id,
-    name: seg.name,
-    isFinish: seg.isFinish,
-    count: segmentCountsRaw.find((r) => r.segmentId === seg.id)?._count.id ?? 0,
-  }));
-
-  // Single groupBy replaces two separate athlete count queries
-  const athleteStatsByStatus = await prisma.athlete.groupBy({
-    by: ["status"],
-    where: { eventId: event.id },
-    _count: { id: true },
-  });
-  const totalAthletes = athleteStatsByStatus.reduce((sum, g) => sum + g._count.id, 0);
-  const finisherCount = athleteStatsByStatus.find((g) => g.status === "FIN")?._count.id ?? 0;
-
-  const [total, athletes, genders, divisions] = await Promise.all([
+  const [summary, total, athletes] = await Promise.all([
+    getEventSummary(event),
     prisma.athlete.count({ where }),
     prisma.athlete.findMany({
       where,
       orderBy: orderByWithDir,
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      include: {
-        segments: {
-          include: { segment: true },
-          orderBy: { segment: { displayOrder: "asc" } },
-        },
+      select: {
+        id: true,
+        bib: true,
+        name: true,
+        division: true,
+        status: true,
+        finishTime: true,
+        overallRank: true,
+        segments: { select: { segmentId: true, net: true } },
       },
     }),
-    prisma.athlete
-      .findMany({
-        where: { eventId: event.id },
-        distinct: ["gender"],
-        select: { gender: true },
-        orderBy: { gender: "asc" },
-      })
-      .then((r) => r.map((a) => a.gender).filter(Boolean)),
-    prisma.athlete
-      .findMany({
-        where: { eventId: event.id },
-        distinct: ["division"],
-        select: { division: true },
-        orderBy: { division: "asc" },
-      })
-      .then((r) => r.map((a) => a.division).filter(Boolean)),
   ]);
+  const { totalAthletes, finisherCount, genders, divisions } = summary;
+  const segmentCounts = event.segments.map((seg) => ({
+    segmentId: seg.id,
+    name: seg.name,
+    isFinish: seg.isFinish,
+    count: summary.segmentCounts.find((c) => c.segmentId === seg.id)?.count ?? 0,
+  }));
 
-  const hasDivisions = divisions.some((d) => d && d.trim() !== "");
+  const hasDivisions = divisions.some((d) => d.trim() !== "");
   const totalPages = Math.ceil(total / PAGE_SIZE);
 
   function pageUrl(p: number) {
@@ -175,7 +136,6 @@ export default async function EventPage({ params, searchParams }: Props) {
     return `?${params.toString()}`;
   }
 
-  const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://racereplay.app";
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "SportsEvent",
@@ -194,22 +154,7 @@ export default async function EventPage({ params, searchParams }: Props) {
         // would break out of this block — escape it for any data source.
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
-      {/* Breadcrumb */}
-      <div className="mb-1">
-        <Link
-          href="/races"
-          className="text-muted-foreground hover:text-primary text-sm transition-colors"
-        >
-          All races
-        </Link>
-        <span className="text-muted-foreground mx-1 text-sm">›</span>
-        <Link
-          href={`/events/${slug}`}
-          className="text-muted-foreground hover:text-primary text-sm transition-colors"
-        >
-          {race.name}
-        </Link>
-      </div>
+      <Breadcrumbs items={[{ label: race.name, href: `/events/${slug}` }]} />
 
       <h1 className="mb-1 text-3xl font-bold tracking-tight">
         {race.name} <span className="text-muted-foreground font-normal">{year}</span>
@@ -282,7 +227,7 @@ export default async function EventPage({ params, searchParams }: Props) {
             </TableHeader>
             <TableBody>
               {athletes.map((athlete) => {
-                const overallNet = athlete.segments.reduce((sum, s) => sum + (s.net ?? 0), 0);
+                const overallNet = sumNet(athlete.segments);
                 return (
                   <TableRow key={athlete.id} className="hover:bg-muted/50">
                     <TableCell className="tabular-nums">{athlete.overallRank ?? "—"}</TableCell>
@@ -317,20 +262,20 @@ export default async function EventPage({ params, searchParams }: Props) {
                       {athlete.finishTime ?? "—"}
                     </TableCell>
                     {event.segments.map((seg) => {
-                      const s = athlete.segments.find((as) => as.segmentId === seg.id);
+                      const net = athlete.segments.find((s) => s.segmentId === seg.id)?.net ?? null;
                       return (
                         <TableCell
                           key={`${athlete.id}-${seg.id}-net`}
-                          className={`hidden text-center font-medium tabular-nums sm:table-cell ${(s?.net ?? 0) > 0 ? "text-green-600" : (s?.net ?? 0) < 0 ? "text-red-500" : ""}`}
+                          className={`hidden text-center font-medium tabular-nums sm:table-cell ${netColor(net)}`}
                         >
-                          {s?.net != null ? (s.net > 0 ? `+${s.net}` : s.net) : "—"}
+                          {netLabel(net)}
                         </TableCell>
                       );
                     })}
                     <TableCell
-                      className={`text-center font-bold tabular-nums ${overallNet > 0 ? "text-green-600" : overallNet < 0 ? "text-red-500" : ""}`}
+                      className={`text-center font-bold tabular-nums ${netColor(overallNet)}`}
                     >
-                      {overallNet > 0 ? `+${overallNet}` : overallNet}
+                      {netLabel(overallNet)}
                     </TableCell>
                   </TableRow>
                 );

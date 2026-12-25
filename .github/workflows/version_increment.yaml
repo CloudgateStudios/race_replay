@@ -35,16 +35,16 @@ jobs:
           git config --global user.name 'Build Bot'
           git config --global user.email bot@cloudgatestudios.com
 
-      - name: Install standard-version
-        run: npm i -g standard-version
+      - name: Install commit-and-tag-version
+        run: npm i -g commit-and-tag-version@13.6.2
 
       - name: Install dependencies
         working-directory: app
         run: npm ci
 
-      - name: Run standard-version
+      - name: Run commit-and-tag-version
         working-directory: app
-        run: standard-version --release-as ${{ github.event.inputs.release_type }} --tag-prefix ""
+        run: commit-and-tag-version --release-as ${{ github.event.inputs.release_type }} --tag-prefix ""
 
       - name: Get new version
         working-directory: app

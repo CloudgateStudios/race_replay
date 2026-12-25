@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
+import { formatDate } from "@/lib/formatting";
 import { prisma } from "@/lib/prisma";
 import { MapPin, Trophy, Route } from "lucide-react";
 
@@ -9,14 +11,36 @@ interface Props {
   params: Promise<{ slug: string }>;
 }
 
+// Prerender nothing at build time, but opt in to caching: without
+// generateStaticParams, Next.js ignores `revalidate` on a dynamic route and
+// renders it on every request.
+export function generateStaticParams() {
+  return [];
+}
+
+// Shared by generateMetadata and the page, so it runs once per request.
+const getRace = cache((slug: string) =>
+  prisma.race.findUnique({
+    where: { slug },
+    include: {
+      events: {
+        orderBy: { year: "desc" },
+        include: {
+          segments: {
+            orderBy: { displayOrder: "asc" },
+            select: { name: true },
+          },
+        },
+      },
+    },
+  })
+);
+
 export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
-  const race = await prisma.race.findUnique({
-    where: { slug },
-    include: { _count: { select: { events: true } } },
-  });
+  const race = await getRace(slug);
   if (!race) return { title: "Not Found" };
-  const years = race._count.events;
+  const years = race.events.length;
   return {
     title: race.name,
     description: `${race.name} race results — ${years} year${years !== 1 ? "s" : ""} of data on Race Replay.`,
@@ -31,22 +55,7 @@ export async function generateMetadata({ params }: Props) {
 export default async function RacePage({ params }: Props) {
   const { slug } = await params;
 
-  const race = await prisma.race.findUnique({
-    where: { slug },
-    include: {
-      events: {
-        orderBy: { year: "desc" },
-        include: {
-          _count: { select: { athletes: true } },
-          segments: {
-            orderBy: { displayOrder: "asc" },
-            select: { name: true },
-          },
-        },
-      },
-    },
-  });
-
+  const race = await getRace(slug);
   if (!race) notFound();
 
   // A race with no events can exist if an ingest run failed partway through
@@ -59,13 +68,14 @@ export default async function RacePage({ params }: Props) {
     redirect(`/events/${slug}/${race.events[0].year}`);
   }
 
-  const totalEntries = race.events.reduce((sum, e) => sum + e._count.athletes, 0);
+  const totalEntries = race.events.reduce((sum, e) => sum + (e.totalCount ?? 0), 0);
   const years = race.events.map((e) => e.year);
   const coverage =
     years.length > 1
       ? `${Math.min(...years)}–${String(Math.max(...years)).slice(2)}`
       : String(years[0]);
-  const maxAthletes = Math.max(...race.events.map((e) => e._count.athletes));
+  // At least 1 so bar heights never divide by zero.
+  const maxAthletes = Math.max(1, ...race.events.map((e) => e.totalCount ?? 0));
   const latestYear = race.events[0]?.year;
 
   return (
@@ -124,7 +134,7 @@ export default async function RacePage({ params }: Props) {
         </p>
         <div className="flex items-end gap-3" style={{ height: "96px" }}>
           {[...race.events].reverse().map((event) => {
-            const heightPct = Math.round((event._count.athletes / maxAthletes) * 100);
+            const heightPct = Math.round(((event.totalCount ?? 0) / maxAthletes) * 100);
             const isLatest = event.year === latestYear;
             return (
               <Link
@@ -134,7 +144,7 @@ export default async function RacePage({ params }: Props) {
                 style={{ height: "100%" }}
               >
                 <span className="text-muted-foreground text-xs tabular-nums">
-                  {event._count.athletes.toLocaleString()}
+                  {(event.totalCount ?? 0).toLocaleString()}
                 </span>
                 <div className="flex w-full flex-1 flex-col justify-end">
                   <div
@@ -192,18 +202,13 @@ export default async function RacePage({ params }: Props) {
                     </Link>
                   </td>
                   <td className="text-muted-foreground px-5 py-3">
-                    {new Date(event.date).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                      timeZone: "UTC",
-                    })}
+                    {formatDate(event.date, "short")}
                   </td>
                   <td className="text-muted-foreground hidden px-5 py-3 text-right tabular-nums sm:table-cell">
                     {event.finisherCount != null ? event.finisherCount.toLocaleString() : "—"}
                   </td>
                   <td className="text-muted-foreground px-5 py-3 text-right tabular-nums">
-                    {event._count.athletes.toLocaleString()}
+                    {(event.totalCount ?? 0).toLocaleString()}
                   </td>
                   <td className="text-muted-foreground hidden px-5 py-3 lg:table-cell">
                     {event.segments.map((s) => s.name).join(" · ")}

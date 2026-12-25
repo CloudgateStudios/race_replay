@@ -272,15 +272,14 @@ Manual via **Actions → Version Increment → Run workflow**. Choose `patch`, `
 
 ## CI
 
-Every pull request to `main` runs three checks:
+Every pull request to `main` runs four checks:
 
-| Check             | What it does                                                                                                  |
-| ----------------- | ------------------------------------------------------------------------------------------------------------- |
-| Validate PR Title | Enforces semantic commit format (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `ci:`, `chore:`, `revert:`)  |
-| Validate Spelling | cspell on all `.md`, `.ts`, `.tsx`, `.mjs`, `.css`, `.yaml`, `.yml` files                                     |
-| Validate Code     | Prisma generate → Prisma validate → tsc → ESLint → Prettier → depcheck → Vitest → Prisma db push → next build |
-
-The Validate Code job only covers `app/`. Scraper tests are not run in CI — run them locally when changing the scraper.
+| Check             | What it does                                                                                                                              |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Validate PR Title | Enforces semantic commit format (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `ci:`, `chore:`, `revert:`)                              |
+| Validate Spelling | cspell on all `.md`, `.ts`, `.tsx`, `.mjs`, `.css`, `.yaml`, `.yml` files                                                                 |
+| Validate Code     | Prisma generate → Prisma validate → tsc → ESLint → Prettier → depcheck → Vitest → Prisma migrate deploy → schema drift check → next build |
+| Validate Scraper  | Runs every `scraper/test-*.mjs` file                                                                                                      |
 
 Dependabot runs weekly and groups dependency updates into bundled PRs.
 

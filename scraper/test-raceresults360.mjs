@@ -130,7 +130,7 @@ console.log("\n[6] DNF and DSQ");
   // Ingest only knows FIN, DNF, DSQ and DNS, and treats anything else as FIN.
   const dsq = run({ DQ: "Course cut" }).athletes[0];
   assert(dsq.status === "DSQ", "disqualified → DSQ");
-  assert(dsq.overallRank === null && dsq.divisionRank === null, "DSQ is unranked");
+  assert(dsq.overallRank === null && dsq.divisionRank === null, "DSQ has no rank");
 }
 
 console.log("\n[7] merged events");

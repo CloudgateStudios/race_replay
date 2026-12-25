@@ -303,4 +303,4 @@ To add a new word, put it in whichever file fits and commit.
 2. Run `node scraper/racereplay.mjs <event-id> --appid <id>` (or the equivalent for another provider) to produce a `_passing.csv`
 3. Choose a URL slug (e.g. `im-703-chattanooga`) and add it to `app/scripts/races.config.json` with location, country, distance, series, website, and any `segmentNames` mapping
 4. Run the ingest script against the target database (try `--dry-run` first)
-5. The race appears on the site immediately — no code changes needed
+5. The race's results page works as soon as ingest finishes — no code changes needed. The home page, race list, race pages and athlete pages are cached, so additions and corrections can take up to an hour to show there

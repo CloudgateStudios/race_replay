@@ -15,6 +15,7 @@ import {
 import { EventFilters } from "./filters";
 import { EventFunnel } from "./funnel";
 import { SortHeader } from "./sort-header";
+import { getEvent, getEventSummary } from "@/lib/events";
 import { first, positiveInt } from "@/lib/search-params";
 
 const PAGE_SIZE = 50;
@@ -37,20 +38,9 @@ const SORTABLE_COLUMNS: Record<string, { key: string; nullable: boolean }> = {
 
 export async function generateMetadata({ params }: Props) {
   const { slug, year } = await params;
-  const yearNum = parseInt(year, 10);
-  if (Number.isNaN(yearNum)) return { title: "Not Found" };
-  const event = await prisma.event.findFirst({
-    where: { year: yearNum, race: { slug } },
-    include: { race: { select: { name: true } } },
-  });
+  const event = await getEvent(slug, parseInt(year, 10));
   if (!event) return { title: "Not Found" };
-  const athleteStats = await prisma.athlete.groupBy({
-    by: ["status"],
-    where: { eventId: event.id },
-    _count: { id: true },
-  });
-  const totalAthletes = athleteStats.reduce((sum, g) => sum + g._count.id, 0);
-  const finisherCount = athleteStats.find((g) => g.status === "FIN")?._count.id ?? 0;
+  const { totalAthletes, finisherCount } = await getEventSummary(event);
   const finishPct = totalAthletes > 0 ? ((finisherCount / totalAthletes) * 100).toFixed(1) : "0";
   const title = `${event.race.name} ${year}`;
   const description = `${event.race.name} ${year} results — ${totalAthletes.toLocaleString()} athletes, ${finisherCount.toLocaleString()} finishers (${finishPct}%). See leg-by-leg passing data on Race Replay.`;
@@ -78,13 +68,7 @@ export default async function EventPage({ params, searchParams }: Props) {
   const dir: "asc" | "desc" = first(sp.dir) === "desc" ? "desc" : "asc";
   const page = positiveInt(sp.page, 1);
 
-  const event = await prisma.event.findFirst({
-    where: { year, race: { slug } },
-    include: {
-      race: { select: { id: true, name: true, slug: true } },
-      segments: { orderBy: { displayOrder: "asc" } },
-    },
-  });
+  const event = await getEvent(slug, year);
   if (!event) notFound();
 
   const race = event.race;
@@ -108,61 +92,35 @@ export default async function EventPage({ params, searchParams }: Props) {
     [sortCol.key]: sortCol.nullable ? { sort: dir, nulls: "last" as const } : dir,
   };
 
-  // Single groupBy replaces N individual count queries for each segment
-  const segmentCountsRaw = await prisma.athleteSegment.groupBy({
-    by: ["segmentId"],
-    where: { segmentId: { in: event.segments.map((s) => s.id) }, timeSeconds: { not: null } },
-    _count: { id: true },
-  });
-  const segmentCounts = event.segments.map((seg) => ({
-    segmentId: seg.id,
-    name: seg.name,
-    isFinish: seg.isFinish,
-    count: segmentCountsRaw.find((r) => r.segmentId === seg.id)?._count.id ?? 0,
-  }));
-
-  // Single groupBy replaces two separate athlete count queries
-  const athleteStatsByStatus = await prisma.athlete.groupBy({
-    by: ["status"],
-    where: { eventId: event.id },
-    _count: { id: true },
-  });
-  const totalAthletes = athleteStatsByStatus.reduce((sum, g) => sum + g._count.id, 0);
-  const finisherCount = athleteStatsByStatus.find((g) => g.status === "FIN")?._count.id ?? 0;
-
-  const [total, athletes, genders, divisions] = await Promise.all([
+  const [summary, total, athletes] = await Promise.all([
+    getEventSummary(event),
     prisma.athlete.count({ where }),
     prisma.athlete.findMany({
       where,
       orderBy: orderByWithDir,
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      include: {
-        segments: {
-          include: { segment: true },
-          orderBy: { segment: { displayOrder: "asc" } },
-        },
+      select: {
+        id: true,
+        bib: true,
+        name: true,
+        division: true,
+        status: true,
+        finishTime: true,
+        overallRank: true,
+        segments: { select: { segmentId: true, net: true } },
       },
     }),
-    prisma.athlete
-      .findMany({
-        where: { eventId: event.id },
-        distinct: ["gender"],
-        select: { gender: true },
-        orderBy: { gender: "asc" },
-      })
-      .then((r) => r.map((a) => a.gender).filter(Boolean)),
-    prisma.athlete
-      .findMany({
-        where: { eventId: event.id },
-        distinct: ["division"],
-        select: { division: true },
-        orderBy: { division: "asc" },
-      })
-      .then((r) => r.map((a) => a.division).filter(Boolean)),
   ]);
+  const { totalAthletes, finisherCount, genders, divisions } = summary;
+  const segmentCounts = event.segments.map((seg) => ({
+    segmentId: seg.id,
+    name: seg.name,
+    isFinish: seg.isFinish,
+    count: summary.segmentCounts.find((c) => c.segmentId === seg.id)?.count ?? 0,
+  }));
 
-  const hasDivisions = divisions.some((d) => d && d.trim() !== "");
+  const hasDivisions = divisions.some((d) => d.trim() !== "");
   const totalPages = Math.ceil(total / PAGE_SIZE);
 
   function pageUrl(p: number) {

@@ -23,10 +23,8 @@ export default async function Image({ params }: Props) {
         })
       : null;
 
-  const totalAthletes = event ? await prisma.athlete.count({ where: { eventId: event.id } }) : 0;
-  const finisherCount = event
-    ? await prisma.athlete.count({ where: { eventId: event.id, status: "FIN" } })
-    : 0;
+  const totalAthletes = event?.totalCount ?? 0;
+  const finisherCount = event?.finisherCount ?? 0;
   const finishPct = totalAthletes > 0 ? ((finisherCount / totalAthletes) * 100).toFixed(1) : "0.0";
 
   const eventDate = event

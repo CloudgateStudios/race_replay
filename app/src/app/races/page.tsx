@@ -14,12 +14,14 @@ const getRaces = unstable_cache(
           select: {
             year: true,
             type: true,
-            _count: { select: { athletes: true } },
+            totalCount: true,
           },
         },
       },
     }),
-  ["all-races"],
+  // Cached entries outlive a deploy, so rename this key when the selected
+  // fields change.
+  ["all-races-v2"],
   { revalidate: 3600 }
 );
 
@@ -93,7 +95,7 @@ export default async function RacesPage({
     type: race.events[0]?.type ?? "TRIATHLON",
     years: race.events.map((e) => e.year),
     latestYear: race.events[0]?.year ?? 0,
-    totalAthletes: race.events.reduce((sum, e) => sum + e._count.athletes, 0),
+    totalAthletes: race.events.reduce((sum, e) => sum + (e.totalCount ?? 0), 0),
   }));
 
   const query = q?.toLowerCase().trim() ?? "";

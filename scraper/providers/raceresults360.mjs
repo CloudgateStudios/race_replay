@@ -179,7 +179,7 @@ export function transformAthletes(entries, raceDateMs) {
       city,
       team: isRelay ? "" : (r["TEAM NAME"] ?? "").trim(),
       division,
-      status: finished ? "FIN" : (dq ? "DQ" : "DNF"),
+      status: finished ? "FIN" : (dq ? "DSQ" : "DNF"),
       overallRank: null,
       genderRank: null,
       divisionRank: finished ? parseInt(r.DIVP, 10) || null : null,
@@ -219,7 +219,7 @@ export function transformAthletes(entries, raceDateMs) {
   athletes.sort((a, b) => (a.overallRank ?? 99999) - (b.overallRank ?? 99999));
 
   const dnfCount = athletes.length - finishers.length;
-  console.log(`   Finishers: ${finishers.length} | DNF/DQ: ${dnfCount}`);
+  console.log(`   Finishers: ${finishers.length} | DNF/DSQ: ${dnfCount}`);
 
   return { athletes, legNames, startEpochs };
 }

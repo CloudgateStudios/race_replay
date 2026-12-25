@@ -6,7 +6,7 @@ on:
       - main
 
 jobs:
-  valdiate_pr_title:
+  validate_pr_title:
     name: Validate PR Title
     runs-on: ubuntu-latest
     steps:
@@ -36,6 +36,22 @@ jobs:
         with:
           files: "**/*.{md,ts,tsx,yaml,yml,css,mjs}"
           config: cspell.json
+
+  validate_scraper:
+    name: Validate Scraper
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Unit tests
+        run: |
+          for t in scraper/test-*.mjs; do
+            node "$t" || exit 1
+          done
 
   validate_code:
     name: Validate Code
@@ -92,8 +108,14 @@ jobs:
       - name: Unit tests
         run: npm test
 
-      - name: Apply database schema
-        run: npx prisma db push
+      # Same command the deploy workflows run, so a broken migration fails here.
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/racereplay
+
+      - name: Check migrations match schema
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/racereplay
 

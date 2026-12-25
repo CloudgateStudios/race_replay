@@ -24,9 +24,6 @@ updates:
           - "next"
           - "react"
           - "react-dom"
-      radix:
-        patterns:
-          - "@radix-ui/*"
       dev-deps:
         dependency-type: development
         patterns:

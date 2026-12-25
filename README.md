@@ -265,15 +265,14 @@ Manual via **Actions → Version Increment → Run workflow**. Choose `patch`, `
 
 ## CI
 
-Every pull request to `main` runs three checks:
+Every pull request to `main` runs four checks:
 
-| Check             | What it does                                                                                                  |
-| ----------------- | ------------------------------------------------------------------------------------------------------------- |
-| Validate PR Title | Enforces semantic commit format (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `ci:`, `chore:`, `revert:`)  |
-| Validate Spelling | cspell on all `.md`, `.ts`, `.tsx`, `.mjs`, `.css`, `.yaml`, `.yml` files                                     |
-| Validate Code     | Prisma generate → Prisma validate → tsc → ESLint → Prettier → depcheck → Vitest → Prisma db push → next build |
-
-The Validate Code job only covers `app/`. Scraper tests are not run in CI — run them locally when changing the scraper.
+| Check             | What it does                                                                                                                              |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Validate PR Title | Enforces semantic commit format (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `ci:`, `chore:`, `revert:`)                              |
+| Validate Spelling | cspell on all `.md`, `.ts`, `.tsx`, `.mjs`, `.css`, `.yaml`, `.yml` files                                                                 |
+| Validate Code     | Prisma generate → Prisma validate → tsc → ESLint → Prettier → depcheck → Vitest → Prisma migrate deploy → schema drift check → next build |
+| Validate Scraper  | Runs every `scraper/test-*.mjs` file                                                                                                      |
 
 Dependabot runs weekly and groups dependency updates into bundled PRs.
 
@@ -296,4 +295,4 @@ To add a new word, put it in whichever file fits and commit.
 2. Run `node scraper/racereplay.mjs <event-id> --appid <id>` (or the equivalent for another provider) to produce a `_passing.csv`
 3. Choose a URL slug (e.g. `im-703-chattanooga`) and add it to `app/scripts/races.config.json` with location, country, distance, series, website, and any `segmentNames` mapping
 4. Run the ingest script against the target database (try `--dry-run` first)
-5. The race appears on the site immediately — no code changes needed
+5. The race's results page works as soon as ingest finishes — no code changes needed. The home page, race list, race pages and athlete pages are cached, so additions and corrections can take up to an hour to show there

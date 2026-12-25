@@ -12,10 +12,7 @@ export default async function HomePage() {
   const latestEvents = await prisma.event.findMany({
     take: 3,
     orderBy: { date: "desc" },
-    include: {
-      race: true,
-      _count: { select: { athletes: true } },
-    },
+    include: { race: true },
   });
 
   return (
@@ -130,7 +127,7 @@ export default async function HomePage() {
 
                 <div className="flex flex-wrap gap-2">
                   <Badge variant="secondary">
-                    {event._count.athletes.toLocaleString()} athletes
+                    {(event.totalCount ?? 0).toLocaleString()} athletes
                   </Badge>
                 </div>
               </Link>

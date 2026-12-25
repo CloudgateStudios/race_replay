@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { Gender } from "@/generated/prisma/client";
+import { getAthlete, getEvent, getEventSummary, type EventWithSegments } from "@/lib/events";
 import { formatSeconds, netColor, netLabel } from "@/lib/formatting";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -27,8 +28,9 @@ export async function generateMetadata({ params, searchParams }: Props) {
   const sp = await searchParams;
   const a = first(sp.a);
   const b = first(sp.b);
-  const race = await prisma.race.findUnique({ where: { slug } });
-  if (!race || !a || !b) return { title: "Compare Athletes", robots: { index: false } };
+  const event = a && b ? await getEvent(slug, parseInt(year, 10)) : null;
+  if (!event) return { title: "Compare Athletes", robots: { index: false } };
+  const race = event.race;
   const title = `Compare · ${race.name} ${year}`;
   return {
     title,
@@ -51,33 +53,15 @@ export default async function ComparePage({ params, searchParams }: Props) {
   const year = parseInt(yearStr, 10);
   if (isNaN(year)) notFound();
 
-  const race = await prisma.race.findUnique({ where: { slug } });
-  if (!race) notFound();
-
-  const event = await prisma.event.findUnique({
-    where: { raceId_year: { raceId: race.id, year } },
-    include: { segments: { orderBy: { displayOrder: "asc" } } },
-  });
+  const event = await getEvent(slug, year);
   if (!event) notFound();
+  const race = event.race;
 
   // If we have both bibs, load them; otherwise show the picker
-  const athleteA = bibA
-    ? await prisma.athlete.findUnique({
-        where: { eventId_bib: { eventId: event.id, bib: bibA } },
-        include: {
-          segments: { include: { segment: true }, orderBy: { segment: { displayOrder: "asc" } } },
-        },
-      })
-    : null;
-
-  const athleteB = bibB
-    ? await prisma.athlete.findUnique({
-        where: { eventId_bib: { eventId: event.id, bib: bibB } },
-        include: {
-          segments: { include: { segment: true }, orderBy: { segment: { displayOrder: "asc" } } },
-        },
-      })
-    : null;
+  const [athleteA, athleteB] = await Promise.all([
+    bibA ? getAthlete(event.id, bibA) : null,
+    bibB ? getAthlete(event.id, bibB) : null,
+  ]);
 
   const backHref = `/events/${slug}/${year}`;
 
@@ -112,7 +96,7 @@ export default async function ComparePage({ params, searchParams }: Props) {
         <AthletePicker
           slug={slug}
           year={year}
-          eventId={event.id}
+          event={event}
           bibA={bibA}
           bibB={bibB}
           athleteAName={athleteA?.name}
@@ -136,7 +120,7 @@ export default async function ComparePage({ params, searchParams }: Props) {
 async function AthletePicker({
   slug,
   year,
-  eventId,
+  event,
   bibA,
   bibB,
   athleteAName,
@@ -147,7 +131,7 @@ async function AthletePicker({
 }: {
   slug: string;
   year: number;
-  eventId: number;
+  event: EventWithSegments;
   bibA?: string;
   bibB?: string;
   athleteAName?: string;
@@ -156,10 +140,10 @@ async function AthletePicker({
   gender: Gender | null;
   division: string;
 }) {
-  const [athletes, genders, divisions] = await Promise.all([
+  const [athletes, { genders, divisions }] = await Promise.all([
     prisma.athlete.findMany({
       where: {
-        eventId,
+        eventId: event.id,
         status: "FIN",
         ...(q && {
           OR: [
@@ -174,22 +158,7 @@ async function AthletePicker({
       take: 100,
       select: { bib: true, name: true, division: true, overallRank: true, finishTime: true },
     }),
-    prisma.athlete
-      .findMany({
-        where: { eventId },
-        distinct: ["gender"],
-        select: { gender: true },
-        orderBy: { gender: "asc" },
-      })
-      .then((r) => r.map((a) => a.gender).filter(Boolean)),
-    prisma.athlete
-      .findMany({
-        where: { eventId, division: { not: "" } },
-        distinct: ["division"],
-        select: { division: true },
-        orderBy: { division: "asc" },
-      })
-      .then((r) => r.map((a) => a.division).filter(Boolean)),
+    getEventSummary(event),
   ]);
 
   return (

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
+import { formatDate } from "@/lib/formatting";
 import { prisma } from "@/lib/prisma";
 import { MapPin, Trophy, Route } from "lucide-react";
 
@@ -201,12 +202,7 @@ export default async function RacePage({ params }: Props) {
                     </Link>
                   </td>
                   <td className="text-muted-foreground px-5 py-3">
-                    {new Date(event.date).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                      year: "numeric",
-                      timeZone: "UTC",
-                    })}
+                    {formatDate(event.date, "short")}
                   </td>
                   <td className="text-muted-foreground hidden px-5 py-3 text-right tabular-nums sm:table-cell">
                     {event.finisherCount != null ? event.finisherCount.toLocaleString() : "—"}

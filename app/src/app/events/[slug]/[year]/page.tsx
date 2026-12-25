@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import { Gender } from "@/generated/prisma/client";
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -16,6 +17,8 @@ import { EventFilters } from "./filters";
 import { EventFunnel } from "./funnel";
 import { SortHeader } from "./sort-header";
 import { getEvent, getEventSummary } from "@/lib/events";
+import { netColor, netLabel, sumNet } from "@/lib/formatting";
+import { BASE_URL } from "@/lib/site";
 import { first, positiveInt } from "@/lib/search-params";
 
 const PAGE_SIZE = 50;
@@ -133,7 +136,6 @@ export default async function EventPage({ params, searchParams }: Props) {
     return `?${params.toString()}`;
   }
 
-  const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://racereplay.app";
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "SportsEvent",
@@ -152,22 +154,7 @@ export default async function EventPage({ params, searchParams }: Props) {
         // would break out of this block — escape it for any data source.
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
-      {/* Breadcrumb */}
-      <div className="mb-1">
-        <Link
-          href="/races"
-          className="text-muted-foreground hover:text-primary text-sm transition-colors"
-        >
-          All races
-        </Link>
-        <span className="text-muted-foreground mx-1 text-sm">›</span>
-        <Link
-          href={`/events/${slug}`}
-          className="text-muted-foreground hover:text-primary text-sm transition-colors"
-        >
-          {race.name}
-        </Link>
-      </div>
+      <Breadcrumbs items={[{ label: race.name, href: `/events/${slug}` }]} />
 
       <h1 className="mb-1 text-3xl font-bold tracking-tight">
         {race.name} <span className="text-muted-foreground font-normal">{year}</span>
@@ -240,7 +227,7 @@ export default async function EventPage({ params, searchParams }: Props) {
             </TableHeader>
             <TableBody>
               {athletes.map((athlete) => {
-                const overallNet = athlete.segments.reduce((sum, s) => sum + (s.net ?? 0), 0);
+                const overallNet = sumNet(athlete.segments);
                 return (
                   <TableRow key={athlete.id} className="hover:bg-muted/50">
                     <TableCell className="tabular-nums">{athlete.overallRank ?? "—"}</TableCell>
@@ -275,20 +262,20 @@ export default async function EventPage({ params, searchParams }: Props) {
                       {athlete.finishTime ?? "—"}
                     </TableCell>
                     {event.segments.map((seg) => {
-                      const s = athlete.segments.find((as) => as.segmentId === seg.id);
+                      const net = athlete.segments.find((s) => s.segmentId === seg.id)?.net ?? null;
                       return (
                         <TableCell
                           key={`${athlete.id}-${seg.id}-net`}
-                          className={`hidden text-center font-medium tabular-nums sm:table-cell ${(s?.net ?? 0) > 0 ? "text-green-600" : (s?.net ?? 0) < 0 ? "text-red-500" : ""}`}
+                          className={`hidden text-center font-medium tabular-nums sm:table-cell ${netColor(net)}`}
                         >
-                          {s?.net != null ? (s.net > 0 ? `+${s.net}` : s.net) : "—"}
+                          {netLabel(net)}
                         </TableCell>
                       );
                     })}
                     <TableCell
-                      className={`text-center font-bold tabular-nums ${overallNet > 0 ? "text-green-600" : overallNet < 0 ? "text-red-500" : ""}`}
+                      className={`text-center font-bold tabular-nums ${netColor(overallNet)}`}
                     >
-                      {overallNet > 0 ? `+${overallNet}` : overallNet}
+                      {netLabel(overallNet)}
                     </TableCell>
                   </TableRow>
                 );

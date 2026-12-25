@@ -19,6 +19,7 @@ scraper/
   test-rtrt.mjs         ← unit tests for the RTRT provider + lib/format.mjs
   test-raceresult.mjs   ← unit tests for the raceresult provider
   test-myraceresult.mjs ← unit tests for the myraceresult provider
+  test-raceresults360.mjs ← unit tests for the raceresults360 provider
   lib/
     algorithm.mjs       ← FenwickTree, passing algorithm, normalizeAthletes
     cache.mjs           ← split file read/write helpers (RTRT only)
@@ -328,13 +329,14 @@ handling. Run it before trusting output from a new race.
 node scraper/test-rtrt.mjs
 node scraper/test-raceresult.mjs
 node scraper/test-myraceresult.mjs
+node scraper/test-raceresults360.mjs
 ```
 
 Provider tests cover each provider's pure transform logic with no network
 calls. `test-myraceresult.mjs` also covers events whose detail views have extra
 timing mats (e.g. "InTran", "Announcer") that are not leg boundaries.
 
-Run them all at once:
+CI runs all of these on every pull request. To run them all at once:
 
 ```bash
 for t in scraper/test-*.mjs; do node "$t" || exit 1; done

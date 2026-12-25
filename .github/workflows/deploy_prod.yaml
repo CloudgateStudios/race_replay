@@ -50,7 +50,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL_PROD }}
 
       - name: Install Vercel CLI
-        run: npm install -g vercel
+        run: npm install -g vercel@69.10.0
 
       - name: Pull Vercel environment
         run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}

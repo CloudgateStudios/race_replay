@@ -37,7 +37,7 @@ scraper/             ← Local data pipeline (run on your machine)
 
 app/                 ← Next.js web application
   prisma/            ← Database schema and migrations
-  scripts/           ← Ingest script, race config, one-off backfill/audit scripts
+  scripts/           ← Ingest script and race config
   src/app/           ← Pages, API routes, and OG images
   src/components/    ← Shared UI components (shadcn/ui in components/ui)
   src/lib/           ← Prisma client, formatting, and search param helpers
@@ -132,9 +132,8 @@ npm install
 # 3. Create your local env file
 echo 'DATABASE_URL=postgresql://postgres:postgres@localhost:5433/racereplay' > .env.local
 
-# 4. Run migrations and generate the Prisma client
+# 4. Run migrations
 npx prisma migrate deploy
-npx prisma generate
 
 # 5. Start the dev server
 npm run dev
@@ -229,15 +228,9 @@ Run these from the `app/` directory.
 
 The scraper has no dependencies or `package.json`. Its tests are run directly with Node; see [scraper/README.md](scraper/README.md#unit-tests).
 
-### Maintenance Scripts
+### Data Fixes
 
-`app/scripts/` also contains one-off scripts used to audit and backfill existing data after schema or ingest changes (`audit-*.ts`, `backfill-*.ts`, `cleanup-finish-time-placeholder.ts`, `fix-division-prefix.ts`). Each one is documented in its header comment, is safe to re-run, and targets whatever `DATABASE_URL` is set:
-
-```bash
-cd app
-npx tsx scripts/backfill-event-counts.ts
-DATABASE_URL="postgresql://..." npx tsx scripts/backfill-event-counts.ts
-```
+Changes to existing data ship as Prisma migrations (`app/prisma/migrations/`), not as scripts, so they run automatically on every deploy.
 
 ---
 

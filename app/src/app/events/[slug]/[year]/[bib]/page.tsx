@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { getAthlete, getEvent } from "@/lib/events";
 import { formatSeconds, netColor, netLabel } from "@/lib/formatting";
-
-export const revalidate = 3600;
 import { Badge } from "@/components/ui/badge";
 import { ShareButton } from "@/components/share-button";
 import {
@@ -15,22 +14,25 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+export const revalidate = 3600;
+
 interface Props {
   params: Promise<{ slug: string; year: string; bib: string }>;
 }
 
+// Prerender nothing at build time, but opt in to caching: without
+// generateStaticParams, Next.js ignores `revalidate` on a dynamic route and
+// renders it on every request.
+export function generateStaticParams() {
+  return [];
+}
+
 export async function generateMetadata({ params }: Props) {
   const { slug, year, bib } = await params;
-  const yearNum = parseInt(year, 10);
-  if (Number.isNaN(yearNum)) return { title: "Not Found" };
-  const race = await prisma.race.findUnique({ where: { slug } });
-  if (!race) return { title: "Not Found" };
-  const event = await prisma.event.findUnique({
-    where: { raceId_year: { raceId: race.id, year: yearNum } },
-  });
-  const athlete = event
-    ? await prisma.athlete.findUnique({ where: { eventId_bib: { eventId: event.id, bib } } })
-    : null;
+  const event = await getEvent(slug, parseInt(year, 10));
+  if (!event) return { title: "Not Found" };
+  const race = event.race;
+  const athlete = await getAthlete(event.id, bib);
   const athleteName = athlete?.name ?? `Bib ${bib}`;
   const rankStr = athlete?.overallRank ? `#${athlete.overallRank} overall` : null;
   const timeStr = athlete?.finishTime ?? null;
@@ -51,24 +53,11 @@ export default async function AthletePage({ params }: Props) {
   const year = parseInt(yearStr, 10);
   if (isNaN(year)) notFound();
 
-  const race = await prisma.race.findUnique({ where: { slug } });
-  if (!race) notFound();
-
-  const event = await prisma.event.findUnique({
-    where: { raceId_year: { raceId: race.id, year } },
-    include: { segments: { orderBy: { displayOrder: "asc" } } },
-  });
+  const event = await getEvent(slug, year);
   if (!event) notFound();
+  const race = event.race;
 
-  const athlete = await prisma.athlete.findUnique({
-    where: { eventId_bib: { eventId: event.id, bib } },
-    include: {
-      segments: {
-        include: { segment: true },
-        orderBy: { segment: { displayOrder: "asc" } },
-      },
-    },
-  });
+  const athlete = await getAthlete(event.id, bib);
   if (!athlete) notFound();
 
   // Multi-year history — find other appearances by this athlete in the same race

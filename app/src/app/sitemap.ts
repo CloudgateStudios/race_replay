@@ -1,7 +1,6 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
-
-const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://racereplay.app";
+import { BASE_URL } from "@/lib/site";
 
 // robots.ts advertises this sitemap, so it must exist. Race and event pages
 // are included; athlete pages are not — a single big-city event can exceed

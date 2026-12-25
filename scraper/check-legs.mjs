@@ -13,9 +13,8 @@
  *   node scraper/check-legs.mjs <event-id> --appid <id>
  */
 
-const API = "https://api.rtrt.me";
-const UA = "racereplay-leg-check/1.0";
-const PAGE = 20; // RTRT returns up to 20 points per page
+import { cleanLabel } from "./lib/format.mjs";
+import { fetchAllPoints, register, selectIntermediatePoints } from "./providers/rtrt.mjs";
 
 // ─── Args ─────────────────────────────────────────────────────────────────────
 
@@ -28,47 +27,6 @@ if (!eventId || !appid || args[0] === "--help" || args[0] === "-h") {
   if (eventId && !appid) console.error("Error: --appid is required.\n");
   console.error("Usage: node scraper/check-legs.mjs <eventId> --appid <id>");
   process.exit(eventId && !appid ? 1 : 0);
-}
-
-// ─── RTRT Helpers ─────────────────────────────────────────────────────────────
-
-async function rtrtFetch(path) {
-  const res = await fetch(`${API}${path}`, { headers: { "User-Agent": UA } });
-  if (!res.ok) throw new Error(`RTRT ${path} → HTTP ${res.status}`);
-  return res.json();
-}
-
-async function register(appid) {
-  const data = await rtrtFetch(`/register?appid=${appid}`);
-  if (!data.token) throw new Error(`Registration failed: ${JSON.stringify(data)}`);
-  return data.token;
-}
-
-async function fetchAllPoints(eventId, appid, token) {
-  const qs = `appid=${appid}&token=${token}`;
-  const allPoints = [];
-  let start = 1;
-
-  while (true) {
-    const data = await rtrtFetch(`/events/${eventId}/points?${qs}&start=${start}`);
-    if (data.error || !data.list?.length) break;
-    allPoints.push(...data.list);
-    if (data.list.length < PAGE) break;
-    start = parseInt(data.info?.last ?? start) + 1;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-
-  return allPoints.sort((a, b) => parseFloat(a.km || 0) - parseFloat(b.km || 0));
-}
-
-/**
- * Same cleanLabel logic as racereplay.mjs — keep in sync if that changes.
- */
-function cleanLabel(label) {
-  let clean = (label || "").split("/")[0].split("|")[0].trim();
-  clean = clean.replace(/\s+finish$/i, "").trim();
-  if (/^(finish|start)$/i.test(clean)) return "";
-  return clean;
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
@@ -87,18 +45,11 @@ async function main() {
 
   const startPoint  = allPoints.find((p) => p.isStart === "1");
   const finishPoint = allPoints.find((p) => p.isFinish === "1");
-  const isTransition = (p) => /^T\d+$/i.test(p.name) || /^T\d+$/i.test(p.label);
-  const intermediate = allPoints.filter(
-    (p) =>
-      p.publish === "1" &&
-      p.isStart !== "1" &&
-      p.isFinish !== "1" &&
-      (p.hide_in_badges !== "1" || isTransition(p))
-  );
+  const intermediate = selectIntermediatePoints(allPoints);
   const hidden = allPoints.filter(
     (p) =>
       p.publish !== "1" ||
-      (p.hide_in_badges === "1" && !isTransition(p) && p.isStart !== "1" && p.isFinish !== "1")
+      (p.isStart !== "1" && p.isFinish !== "1" && !intermediate.includes(p))
   );
 
   // ── Print summary ──────────────────────────────────────────────────────────

@@ -26,13 +26,13 @@ async function rtrtFetch(p) {
   return res.json();
 }
 
-async function register(appid) {
+export async function register(appid) {
   const data = await rtrtFetch(`/register?appid=${appid}`);
   if (!data.token) throw new Error(`Registration failed: ${JSON.stringify(data)}`);
   return data.token;
 }
 
-async function fetchAllPoints(eventId, appid, token) {
+export async function fetchAllPoints(eventId, appid, token) {
   const qs = `appid=${appid}&token=${token}`;
   const allPoints = [];
   let start = 1;
@@ -47,6 +47,19 @@ async function fetchAllPoints(eventId, appid, token) {
   }
 
   return allPoints.sort((a, b) => parseFloat(a.km || 0) - parseFloat(b.km || 0));
+}
+
+const isTransition = (p) => /^T\d+$/i.test(p.name) || /^T\d+$/i.test(p.label);
+
+/** The published points between start and finish that become legs. */
+export function selectIntermediatePoints(allPoints) {
+  return allPoints.filter(
+    (p) =>
+      p.publish === "1" &&
+      p.isStart !== "1" &&
+      p.isFinish !== "1" &&
+      (p.hide_in_badges !== "1" || isTransition(p))
+  );
 }
 
 async function fetchAllSplitsAtPoint(
@@ -146,14 +159,7 @@ export async function discoverTimingPoints(eventId, appid, token, forcedPoints) 
   if (!startPoint) throw new Error("No START point found for this event");
   if (!finishPoint) throw new Error("No FINISH point found for this event");
 
-  const isTransition = (p) => /^T\d+$/i.test(p.name) || /^T\d+$/i.test(p.label);
-  const intermediate = allPoints.filter(
-    (p) =>
-      p.publish === "1" &&
-      p.isStart !== "1" &&
-      p.isFinish !== "1" &&
-      (p.hide_in_badges !== "1" || isTransition(p))
-  );
+  const intermediate = selectIntermediatePoints(allPoints);
 
   console.log(`   START: ${startPoint.name} (${startPoint.label || startPoint.name})`);
   console.log(`   Intermediate: ${intermediate.length} points`);

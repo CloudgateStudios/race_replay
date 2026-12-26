@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Barlow, Barlow_Condensed, Geist_Mono } from "next/font/google";
-import Script from "next/script";
 import Link from "next/link";
 
 import pkg from "../../package.json";
@@ -43,6 +42,11 @@ export const metadata: Metadata = {
   },
 };
 
+// Runs while the HTML is still being parsed, so the page never paints in the
+// wrong theme. It has to be inline: next/script loads a file only after the
+// first paint. The try/catch covers browsers that block storage.
+const THEME_INIT = `(function(){var s=null;try{s=localStorage.getItem("theme")}catch(e){}if(s==="dark"||(!s&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")})()`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -51,10 +55,12 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      // The script below may add "dark" before React hydrates.
+      suppressHydrationWarning
       className={`${barlow.variable} ${barlowCondensed.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
-        <Script id="theme-init" strategy="beforeInteractive" src="/theme-init.js" />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
       </head>
       <body className="bg-background text-foreground flex min-h-full flex-col">
         {/* ── Header ──────────────────────────────────────────────────────── */}
@@ -63,7 +69,7 @@ export default function RootLayout({
             {/* Logo */}
             <Link
               href="/"
-              className="hover:text-primary flex items-center gap-1.5 transition-colors"
+              className="hover:text-primary-text flex items-center gap-1.5 transition-colors"
               style={{ fontFamily: "var(--font-barlow-condensed), sans-serif" }}
             >
               <svg
@@ -77,11 +83,13 @@ export default function RootLayout({
                 <polygon points="26,14 20,24 8,24 2,14 8,4 20,4" fill="#f97316" />
                 <polygon points="11,9 11,19 20,14" fill="white" />
               </svg>
-              <span className="text-lg font-black tracking-wide uppercase">Race Replay</span>
+              <span className="text-lg font-black tracking-wide whitespace-nowrap uppercase">
+                Race Replay
+              </span>
             </Link>
 
             {/* Nav */}
-            <nav className="flex items-center gap-6">
+            <nav className="flex items-center gap-4 whitespace-nowrap sm:gap-6">
               <Link
                 href="/races"
                 className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
@@ -92,7 +100,7 @@ export default function RootLayout({
                 href="/request-race"
                 className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
               >
-                Request a Race
+                Request<span className="hidden sm:inline"> a Race</span>
               </Link>
               <Link
                 href="/about"

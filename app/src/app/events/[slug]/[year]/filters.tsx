@@ -17,6 +17,10 @@ interface Props {
   divisions: string[];
 }
 
+function withAll(allLabel: string, values: string[]) {
+  return [{ value: "all", label: allLabel }, ...values.map((v) => ({ value: v, label: v }))];
+}
+
 export function EventFilters({ genders, divisions }: Props) {
   const router = useRouter();
   const pathname = usePathname();
@@ -46,6 +50,10 @@ export function EventFilters({ genders, divisions }: Props) {
   const genderValue: string = searchParams.get("gender") ?? "all";
   const divisionValue: string = searchParams.get("division") ?? "all";
 
+  // Passed to Select as well, so the closed menu shows the label, not the value.
+  const genderItems = withAll("All genders", genders);
+  const divisionItems = withAll("All divisions", divisions);
+
   return (
     <div className="mb-6">
       <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wider uppercase">
@@ -53,8 +61,11 @@ export function EventFilters({ genders, divisions }: Props) {
       </p>
       <div className="flex flex-wrap gap-4">
         <div className="flex flex-col gap-1">
-          <label className="text-muted-foreground text-xs font-medium">Search</label>
+          <label htmlFor="filter-search" className="text-muted-foreground text-xs font-medium">
+            Search
+          </label>
           <Input
+            id="filter-search"
             placeholder="Name or bib…"
             defaultValue={searchParams.get("q") ?? ""}
             onChange={(e) => updateSearch(e.target.value)}
@@ -63,16 +74,21 @@ export function EventFilters({ genders, divisions }: Props) {
         </div>
 
         <div className="flex flex-col gap-1">
-          <label className="text-muted-foreground text-xs font-medium">Gender</label>
-          <Select defaultValue={genderValue} onValueChange={(v) => updateParam("gender", v ?? "")}>
-            <SelectTrigger className="w-36">
-              <SelectValue placeholder="All genders" />
+          <label htmlFor="filter-gender" className="text-muted-foreground text-xs font-medium">
+            Gender
+          </label>
+          <Select
+            items={genderItems}
+            value={genderValue}
+            onValueChange={(v) => updateParam("gender", v ?? "")}
+          >
+            <SelectTrigger id="filter-gender" className="w-36">
+              <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All genders</SelectItem>
-              {genders.map((g) => (
-                <SelectItem key={g} value={g}>
-                  {g}
+              {genderItems.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -80,19 +96,21 @@ export function EventFilters({ genders, divisions }: Props) {
         </div>
 
         <div className="flex flex-col gap-1">
-          <label className="text-muted-foreground text-xs font-medium">Division</label>
+          <label htmlFor="filter-division" className="text-muted-foreground text-xs font-medium">
+            Division
+          </label>
           <Select
-            defaultValue={divisionValue}
+            items={divisionItems}
+            value={divisionValue}
             onValueChange={(v) => updateParam("division", v ?? "")}
           >
-            <SelectTrigger className="w-44">
-              <SelectValue placeholder="All divisions" />
+            <SelectTrigger id="filter-division" className="w-44">
+              <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All divisions</SelectItem>
-              {divisions.map((d) => (
-                <SelectItem key={d} value={d}>
-                  {d}
+              {divisionItems.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
                 </SelectItem>
               ))}
             </SelectContent>

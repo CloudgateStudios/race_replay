@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAthlete, getEvent } from "@/lib/events";
-import { formatSeconds, netColor, netLabel, rankLabel, sumNet } from "@/lib/formatting";
+import {
+  formatSeconds,
+  netColor,
+  netLabel,
+  passCount,
+  rankLabel,
+  statusLabel,
+  sumNet,
+} from "@/lib/formatting";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Badge } from "@/components/ui/badge";
 import { ShareButton } from "@/components/share-button";
@@ -62,7 +70,10 @@ export default async function AthletePage({ params }: Props) {
   if (!athlete) notFound();
 
   const raceHistory = await getRaceHistory(athlete, race.id, year);
-  const overallNet = sumNet(athlete.segments);
+  const totalNet = sumNet(athlete.segments);
+  const totalPassed = athlete.segments.reduce((sum, s) => sum + (s.gained ?? 0), 0);
+  const totalLost = athlete.segments.reduce((sum, s) => sum + (s.lost ?? 0), 0);
+  const status = statusLabel(athlete.status);
 
   // Pre-compute cumulative times in segment display order so we can reference
   // them by index in the render — avoids mutating a variable inside JSX which
@@ -105,19 +116,24 @@ export default async function AthletePage({ params }: Props) {
               athleteName={athlete.name}
               raceName={race.name}
               year={year}
-              netPasses={overallNet}
+              passes={totalPassed}
               finishTime={athlete.finishTime}
+              isTriathlon={event.type === "TRIATHLON"}
             />
           </div>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <Badge variant="secondary">Bib {athlete.bib}</Badge>
+          {status && <Badge variant="outline">{status}</Badge>}
         </div>
       </div>
 
       {/* Rank summary — gender/division label includes the category value */}
       <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <StatCard label="Finish Time" value={athlete.finishTime} />
+        <StatCard
+          label="Finish Time"
+          value={athlete.finishTime ?? (status ? athlete.status : null)}
+        />
         <StatCard label="Overall Rank" value={rankLabel(athlete.overallRank)} />
         <StatCard
           label="Gender Rank"
@@ -149,9 +165,11 @@ export default async function AthletePage({ params }: Props) {
             <TableRow>
               <TableHead>Leg</TableHead>
               <TableHead className="text-right">Leg Time</TableHead>
-              <TableHead className="text-right">Total Time</TableHead>
-              <TableHead className="text-center text-green-600">Passed</TableHead>
-              <TableHead className="text-center text-red-500">Got Passed</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Total Time</TableHead>
+              <TableHead className="text-gain text-center">Passed</TableHead>
+              <TableHead className="text-loss text-center whitespace-normal sm:whitespace-nowrap">
+                Got Passed
+              </TableHead>
               <TableHead className="text-center">Net</TableHead>
             </TableRow>
           </TableHeader>
@@ -162,14 +180,18 @@ export default async function AthletePage({ params }: Props) {
                 <TableCell className="text-right font-mono text-sm tabular-nums">
                   {formatSeconds(as.timeSeconds)}
                 </TableCell>
-                <TableCell className="text-muted-foreground text-right font-mono text-sm tabular-nums">
+                <TableCell className="text-muted-foreground hidden text-right font-mono text-sm tabular-nums sm:table-cell">
                   {cumulativeTimes[i] != null ? formatSeconds(cumulativeTimes[i]) : "—"}
                 </TableCell>
-                <TableCell className="text-center font-medium text-green-600 tabular-nums">
-                  {as.gained != null ? `+${as.gained}` : "—"}
+                <TableCell
+                  className={`text-center font-medium tabular-nums ${as.gained ? "text-gain" : ""}`}
+                >
+                  {passCount(as.gained, "+")}
                 </TableCell>
-                <TableCell className="text-center font-medium text-red-500 tabular-nums">
-                  {as.lost != null ? `-${as.lost}` : "—"}
+                <TableCell
+                  className={`text-center font-medium tabular-nums ${as.lost ? "text-loss" : ""}`}
+                >
+                  {passCount(as.lost, "-")}
                 </TableCell>
                 <TableCell className={`text-center font-bold tabular-nums ${netColor(as.net)}`}>
                   {netLabel(as.net)}
@@ -177,21 +199,28 @@ export default async function AthletePage({ params }: Props) {
               </TableRow>
             ))}
             <TableRow className="bg-muted/30 border-t-2">
-              <TableCell className="font-bold">Overall</TableCell>
-              <TableCell />
+              {/* Without a finish, the totals only cover the legs with data. */}
+              <TableCell className="font-bold">{status ? "Legs recorded" : "Overall"}</TableCell>
               <TableCell className="text-right font-mono text-sm font-bold tabular-nums">
+                <span className="sm:hidden">{athlete.finishTime ?? "—"}</span>
+              </TableCell>
+              <TableCell className="hidden text-right font-mono text-sm font-bold tabular-nums sm:table-cell">
                 {athlete.finishTime ?? "—"}
               </TableCell>
-              <TableCell className="text-center font-bold text-green-600 tabular-nums">
-                {`+${athlete.segments.reduce((s, a) => s + (a.gained ?? 0), 0)}`}
-              </TableCell>
-              <TableCell className="text-center font-bold text-red-500 tabular-nums">
-                {`-${athlete.segments.reduce((s, a) => s + (a.lost ?? 0), 0)}`}
+              <TableCell
+                className={`text-center font-bold tabular-nums ${totalPassed ? "text-gain" : ""}`}
+              >
+                {passCount(totalPassed, "+")}
               </TableCell>
               <TableCell
-                className={`text-center text-lg font-bold tabular-nums ${netColor(overallNet)}`}
+                className={`text-center font-bold tabular-nums ${totalLost ? "text-loss" : ""}`}
               >
-                {netLabel(overallNet)}
+                {passCount(totalLost, "-")}
+              </TableCell>
+              <TableCell
+                className={`text-center text-lg font-bold tabular-nums ${netColor(totalNet)}`}
+              >
+                {netLabel(totalNet)}
               </TableCell>
             </TableRow>
           </TableBody>

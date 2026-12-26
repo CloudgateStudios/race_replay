@@ -14,7 +14,7 @@
  */
 
 import { discoverTimingPoints } from "./providers/rtrt.mjs";
-import { parseTime, cleanLabel } from "./lib/format.mjs";
+import { parseTime, cleanLabel, isValidBib } from "./lib/format.mjs";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -99,6 +99,10 @@ const twoPoints = await discoverTimingPoints("EVT", "id", "tok", ["START", "FINI
 assert(twoPoints.length === 2,                     "two-point course returns 2 entries");
 assert(twoPoints[0].isStart === true,              "first of two is start");
 assert(twoPoints[1].isFinish === true,             "last of two is finish");
+
+assert(isValidBib("961"),                           "a bib is valid");
+assert(!isValidBib(String(undefined)),             "a missing bib is not valid");
+assert(!isValidBib(" "),                           "a blank bib is not valid");
 
 // ─── Summary ──────────────────────────────────────────────────────────────────
 

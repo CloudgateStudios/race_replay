@@ -24,6 +24,7 @@ export function SearchInput({ defaultValue }: { defaultValue: string }) {
   return (
     <input
       type="search"
+      aria-label="Search races"
       placeholder="Search races..."
       defaultValue={defaultValue}
       onChange={(e) => updateSearch(e.target.value)}

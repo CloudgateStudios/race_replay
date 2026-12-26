@@ -1,5 +1,18 @@
 import { describe, it, expect } from "vitest";
-import { formatSeconds, netColor, netLabel, formatDate, rankLabel, sumNet } from "./formatting";
+import {
+  clearMissingPasses,
+  formatSeconds,
+  netColor,
+  netLabel,
+  formatDate,
+  overallNet,
+  parseTime,
+  passCount,
+  rankLabel,
+  statusLabel,
+  sumNet,
+  yearsLabel,
+} from "./formatting";
 
 // ─── formatSeconds ────────────────────────────────────────────────────────────
 
@@ -61,14 +74,14 @@ describe("netColor", () => {
     expect(netColor(0)).toBe("");
   });
 
-  it("returns green class for positive net", () => {
-    expect(netColor(1)).toBe("text-green-600");
-    expect(netColor(50)).toBe("text-green-600");
+  it("returns gain class for positive net", () => {
+    expect(netColor(1)).toBe("text-gain");
+    expect(netColor(50)).toBe("text-gain");
   });
 
-  it("returns red class for negative net", () => {
-    expect(netColor(-1)).toBe("text-red-500");
-    expect(netColor(-50)).toBe("text-red-500");
+  it("returns loss class for negative net", () => {
+    expect(netColor(-1)).toBe("text-loss");
+    expect(netColor(-50)).toBe("text-loss");
   });
 });
 
@@ -115,5 +128,74 @@ describe("rankLabel", () => {
   it("formats a rank, or returns null without one", () => {
     expect(rankLabel(1234)).toBe("#1,234");
     expect(rankLabel(null)).toBeNull();
+  });
+});
+
+describe("clearMissingPasses", () => {
+  const leg = (timeSeconds: number | null, gained: number, lost: number) => ({
+    timeSeconds,
+    gained,
+    lost,
+    net: gained - lost,
+  });
+
+  it("blanks the first leg without a time and everything after it", () => {
+    const nets = clearMissingPasses([leg(523, 15, 21), leg(null, 0, 0), leg(1800, 0, 0)]);
+    expect(nets.map((l) => l.net)).toEqual([-6, null, null]);
+  });
+
+  it("keeps real zeros", () => {
+    const legs = [leg(523, 0, 0), leg(60, 2, 2)];
+    expect(clearMissingPasses(legs)).toEqual(legs);
+  });
+});
+
+describe("overallNet", () => {
+  it("only totals finishers", () => {
+    expect(overallNet("FIN", [{ net: 5 }, { net: -2 }])).toBe(3);
+    expect(overallNet("DNF", [{ net: 385 }, { net: 61 }])).toBeNull();
+    expect(overallNet("FIN", [{ net: null }])).toBeNull();
+  });
+});
+
+describe("passCount", () => {
+  it("signs counts but not zero", () => {
+    expect(passCount(61, "+")).toBe("+61");
+    expect(passCount(18, "-")).toBe("-18");
+    expect(passCount(0, "+")).toBe("0");
+    expect(passCount(0, "-")).toBe("0");
+    expect(passCount(null, "+")).toBe("—");
+  });
+});
+
+describe("parseTime", () => {
+  it("parses finish times", () => {
+    expect(parseTime("9:22:35")).toBe(33755);
+    expect(parseTime("58:07")).toBe(3487);
+  });
+
+  it("returns null for anything else", () => {
+    expect(parseTime(null)).toBeNull();
+    expect(parseTime("--:--:--")).toBeNull();
+    expect(parseTime("DNF")).toBeNull();
+  });
+});
+
+describe("statusLabel", () => {
+  it("spells out non-finishers only", () => {
+    expect(statusLabel("DNF")).toBe("Did not finish");
+    expect(statusLabel("FIN")).toBeNull();
+  });
+});
+
+describe("yearsLabel", () => {
+  it("shortens an unbroken run of three or more years", () => {
+    expect(yearsLabel([2026, 2025, 2024, 2023, 2022])).toBe("2022–2026");
+  });
+
+  it("lists short or broken runs", () => {
+    expect(yearsLabel([2024])).toBe("2024");
+    expect(yearsLabel([2025, 2026])).toBe("2026, 2025");
+    expect(yearsLabel([2026, 2024, 2022])).toBe("2026, 2024, 2022");
   });
 });

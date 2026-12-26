@@ -84,7 +84,7 @@ export default async function RacePage({ params }: Props) {
       <div className="mb-8">
         <Link
           href="/races"
-          className="text-muted-foreground hover:text-primary text-sm transition-colors"
+          className="text-muted-foreground hover:text-primary-text text-sm transition-colors"
         >
           ← All races
         </Link>
@@ -191,11 +191,11 @@ export default async function RacePage({ params }: Props) {
                   <td className="px-5 py-3">
                     <Link
                       href={`/events/${slug}/${event.year}`}
-                      className="hover:text-primary inline-flex items-center gap-2 font-medium transition-colors"
+                      className="hover:text-primary-text inline-flex items-center gap-2 font-medium transition-colors"
                     >
                       {event.year}
                       {isLatest && (
-                        <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-xs font-medium">
+                        <span className="bg-primary/10 text-primary-text rounded-full px-2 py-0.5 text-xs font-medium">
                           Latest
                         </span>
                       )}

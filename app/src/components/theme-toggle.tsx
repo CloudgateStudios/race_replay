@@ -1,30 +1,34 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+
+function readStoredTheme(): string | null {
+  try {
+    return localStorage.getItem("theme");
+  } catch {
+    return null; // Storage is blocked
+  }
+}
+
+const isDarkNow = () => document.documentElement.classList.contains("dark");
+
+function subscribeToTheme(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributeFilter: ["class"] });
+  return () => observer.disconnect();
+}
 
 export function ThemeToggle() {
-  // Read the same source of truth as theme-init.js so the icon is correct
-  // immediately on the client without waiting for a useEffect paint.
-  // suppressHydrationWarning on the button handles the server/client mismatch
-  // (server always renders false since localStorage is unavailable there).
-  const [isDark, setIsDark] = useState(() => {
-    if (typeof window === "undefined") return false;
-    const stored = localStorage.getItem("theme");
-    if (stored) return stored === "dark";
-    return window.matchMedia("(prefers-color-scheme: dark)").matches;
-  });
+  // The class on <html> is the source of truth: the script in layout.tsx sets
+  // it before hydration, when the server-rendered toggle still shows "light".
+  // useSyncExternalStore re-renders with the real value straight afterwards.
+  const isDark = useSyncExternalStore(subscribeToTheme, isDarkNow, () => false);
 
-  // When no manual preference is stored, keep following the system preference
-  // live — if the user changes their OS theme while the page is open, the site
-  // updates automatically. Once the user manually flips the toggle (writing to
-  // localStorage), this listener is detached and the manual choice wins.
+  // Follow the system preference live until the user picks a theme themselves.
   useEffect(() => {
-    if (localStorage.getItem("theme")) return;
-
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const handler = (e: MediaQueryListEvent) => {
-      document.documentElement.classList.toggle("dark", e.matches);
-      setIsDark(e.matches);
+      if (!readStoredTheme()) document.documentElement.classList.toggle("dark", e.matches);
     };
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
@@ -33,16 +37,18 @@ export function ThemeToggle() {
   function toggle() {
     const next = !isDark;
     document.documentElement.classList.toggle("dark", next);
-    localStorage.setItem("theme", next ? "dark" : "light");
-    setIsDark(next);
+    try {
+      localStorage.setItem("theme", next ? "dark" : "light");
+    } catch {
+      // Storage is blocked, so the choice only lasts for this page
+    }
   }
 
   return (
     <button
-      suppressHydrationWarning
       role="switch"
       aria-checked={isDark}
-      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      aria-label="Dark mode"
       onClick={toggle}
       className={[
         "relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent",
@@ -65,7 +71,7 @@ export function ThemeToggle() {
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 16 16"
             fill="currentColor"
-            className="text-primary h-3 w-3"
+            className="text-primary-text h-3 w-3"
           >
             <path d="M6.027 1.604a.75.75 0 0 1 .207.617 5.5 5.5 0 0 0 7.19 6.27.75.75 0 0 1 .856.683A6.8 6.8 0 1 1 5.32 1.537a.75.75 0 0 1 .707.067Z" />
           </svg>

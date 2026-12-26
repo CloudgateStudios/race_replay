@@ -32,7 +32,7 @@ export default async function HomePage() {
         />
 
         <div className="relative max-w-3xl">
-          <div className="bg-primary/10 text-primary mb-6 inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium">
+          <div className="bg-primary/10 text-primary-text mb-6 inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium">
             <TrendingUp className="h-3.5 w-3.5" />
             Leg-by-leg physical passing data
           </div>
@@ -40,7 +40,7 @@ export default async function HomePage() {
           <h1 className="mb-5 text-6xl font-black tracking-tight uppercase sm:text-7xl lg:text-8xl">
             See every pass,
             <br />
-            <span className="text-primary">know your race.</span>
+            <span className="text-primary-display">know your race.</span>
           </h1>
 
           <p className="text-muted-foreground mb-8 max-w-xl text-lg leading-relaxed">
@@ -80,7 +80,7 @@ export default async function HomePage() {
             },
           ].map(({ step, title, body }) => (
             <div key={step} className="bg-card rounded-xl border p-6 shadow-sm">
-              <div className="text-primary mb-3 font-mono text-sm font-bold">{step}</div>
+              <div className="text-primary-text mb-3 font-mono text-sm font-bold">{step}</div>
               <h3 className="mb-2 font-semibold">{title}</h3>
               <p className="text-muted-foreground text-sm leading-relaxed">{body}</p>
             </div>
@@ -95,7 +95,7 @@ export default async function HomePage() {
             <h2 className="text-2xl font-bold tracking-tight">Latest races</h2>
             <Link
               href="/races"
-              className="text-primary hover:text-primary/80 flex items-center gap-1 text-sm font-medium transition-colors"
+              className="text-primary-text hover:text-primary-text/80 flex items-center gap-1 text-sm font-medium transition-colors"
             >
               View all
               <ArrowRight className="h-3.5 w-3.5" />
@@ -112,7 +112,7 @@ export default async function HomePage() {
                 <div className="mb-3 flex items-start gap-3">
                   <RaceTypeIcon type={event.type} />
                   <div className="min-w-0">
-                    <h3 className="group-hover:text-primary truncate leading-snug font-semibold transition-colors">
+                    <h3 className="group-hover:text-primary-text truncate leading-snug font-semibold transition-colors">
                       {event.race.name}
                     </h3>
                     <p className="text-muted-foreground text-sm">{formatDate(event.date)}</p>

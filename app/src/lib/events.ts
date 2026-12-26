@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
+import { clearMissingPasses } from "@/lib/formatting";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -21,8 +22,8 @@ export const getEvent = cache(async (slug: string, year: number) => {
 export type EventWithSegments = NonNullable<Awaited<ReturnType<typeof getEvent>>>;
 
 /** Looks up an athlete by bib, with leg results in display order. */
-export const getAthlete = cache((eventId: number, bib: string) =>
-  prisma.athlete.findUnique({
+export const getAthlete = cache(async (eventId: number, bib: string) => {
+  const athlete = await prisma.athlete.findUnique({
     where: { eventId_bib: { eventId, bib } },
     include: {
       segments: {
@@ -30,8 +31,9 @@ export const getAthlete = cache((eventId: number, bib: string) =>
         orderBy: { segment: { displayOrder: "asc" } },
       },
     },
-  })
-);
+  });
+  return athlete && { ...athlete, segments: clearMissingPasses(athlete.segments) };
+});
 
 export type AthleteWithSegments = NonNullable<Awaited<ReturnType<typeof getAthlete>>>;
 
@@ -52,6 +54,9 @@ async function queryEventSummary(eventId: number, segmentIds: number[]) {
   ]);
   return {
     totalAthletes: statusCounts.reduce((sum, g) => sum + g._count.id, 0),
+    startedCount: statusCounts
+      .filter((g) => g.status !== "DNS")
+      .reduce((sum, g) => sum + g._count.id, 0),
     finisherCount: statusCounts.find((g) => g.status === "FIN")?._count.id ?? 0,
     segmentCounts: segmentCounts.map((g) => ({ segmentId: g.segmentId, count: g._count.id })),
     genders: genders.map((g) => g.gender),
@@ -64,7 +69,7 @@ const cachedEventSummary = unstable_cache(
   // gets a fresh entry straight away.
   (eventId: number, segmentIds: number[], _totalCount: number, _finisherCount: number | null) =>
     queryEventSummary(eventId, segmentIds),
-  ["event-summary"],
+  ["event-summary-v2"],
   { revalidate: 3600 }
 );
 

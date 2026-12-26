@@ -322,6 +322,14 @@ export function toGender(val: string | undefined): Gender {
   }
 }
 
+/**
+ * Whether a bib identifies an athlete. CSVs written before the scraper checked
+ * for this can hold a missing bib as the text "undefined".
+ */
+export function isValidBib(val: string | undefined): boolean {
+  return !["", "undefined", "null"].includes((val ?? "").trim());
+}
+
 // ─── Value helpers ────────────────────────────────────────────────────────────
 
 export function toInt(val: string | undefined): number | null {
@@ -547,7 +555,7 @@ async function main() {
   const parsed: AthleteEntry[] = [];
   for (const row of rows) {
     const obj = rowToObj(headers, row);
-    if (!obj["Bib"]) continue;
+    if (!isValidBib(obj["Bib"])) continue;
 
     const athleteName = (obj["Name"] ?? "").trim();
 

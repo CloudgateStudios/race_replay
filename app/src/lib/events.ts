@@ -33,6 +33,8 @@ export const getAthlete = cache((eventId: number, bib: string) =>
   })
 );
 
+export type AthleteWithSegments = NonNullable<Awaited<ReturnType<typeof getAthlete>>>;
+
 async function queryEventSummary(eventId: number, segmentIds: number[]) {
   const [statusCounts, segmentCounts, genders, divisions] = await Promise.all([
     prisma.athlete.groupBy({ by: ["status"], where: { eventId }, _count: { id: true } }),

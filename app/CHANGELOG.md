@@ -1,6 +1,13 @@
 # Changelog
 
-All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
+All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
+
+## [0.13.0](https://github.com/CloudgateStudios/race_replay/compare/0.12.2...0.13.0) (2026-12-25)
+
+### Features
+
+- ingest races in batches ([#235](https://github.com/CloudgateStudios/race_replay/issues/235)) ([b46bbbe](https://github.com/CloudgateStudios/race_replay/commit/b46bbbefae39b7d041f258e3888993843bc6fa74))
+- speed up race, results and athlete pages ([#231](https://github.com/CloudgateStudios/race_replay/issues/231)) ([101024e](https://github.com/CloudgateStudios/race_replay/commit/101024eeb37ee5bff325dcffbf44311315656dca))
 
 ### [0.12.2](https://github.com/CloudgateStudios/race_replay/compare/0.12.1...0.12.2) (2026-12-10)
 

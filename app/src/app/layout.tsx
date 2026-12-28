@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import pkg from "../../package.json";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { BASE_URL } from "@/lib/site";
 import "./globals.css";
 
 const barlow = Barlow({
@@ -23,8 +24,6 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
-
-const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://racereplay.app";
 
 export const metadata: Metadata = {
   title: {

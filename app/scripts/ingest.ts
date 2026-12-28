@@ -2,7 +2,7 @@
 /**
  * ingest.ts
  *
- * Reads a _passing.csv produced by analyze-passing.mjs and upserts all data
+ * Reads a _passing.csv produced by scraper/racereplay.mjs and upserts all data
  * into the RaceReplay database via Prisma.
  *
  * Usage (run from the app/ directory):
@@ -51,6 +51,7 @@ import fs from "fs/promises";
 import { readFileSync } from "fs";
 import { PrismaClient, AthleteStatus } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { chunk, dedupeByBib, upsertAthletes, type AthleteEntry } from "./ingest-batch";
 
 /**
  * Produces a stable, case-insensitive key from an athlete name.
@@ -77,23 +78,12 @@ export function normalizeName(name: string): string {
     .trim();
 }
 
-// Number of parallel ingest workers. Each worker holds one pooled connection
-// for the duration of its per-athlete transaction, so the pg pool must be at
-// least this large — otherwise workers queue for a connection and Prisma
-// aborts the transaction with P2028 ("Unable to start a transaction in the
-// given time").
-const CONCURRENCY = 20;
+// Athletes per transaction. Each batch is two statements however many athletes
+// it holds, so a larger batch means fewer round trips to a remote database.
+const BATCH_SIZE = 500;
 
-const adapter = new PrismaPg({
-  connectionString: process.env.DATABASE_URL!,
-  max: CONCURRENCY + 5, // headroom for the non-transactional queries around the worker pool
-});
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
 const prisma = new PrismaClient({ adapter });
-
-// Each athlete transaction makes ~6 sequential round trips to the database.
-// Over a remote (Neon) connection that easily exceeds Prisma's 2s default
-// maxWait/5s timeout once all workers are busy, so allow generous slack.
-const TX_OPTIONS = { maxWait: 30_000, timeout: 60_000 } as const;
 
 // ─── Arg parsing ─────────────────────────────────────────────────────────────
 
@@ -539,15 +529,6 @@ async function main() {
   }
 
   // ── Upsert Athletes + AthleteSegments ─────────────────────────────────────
-  // Process athletes in parallel using a worker pool to avoid the ~1M sequential
-  // DB round trips that make large events (Chicago: 55k × 19 segments) very slow.
-  // Each worker pulls from a shared queue, upserts the athlete, then upserts all
-  // of its segments in a single Prisma transaction — reducing latency overhead.
-  const queue = rows.filter((r) => rowToObj(headers, r)["Bib"]);
-  const total = queue.length;
-  let completed = 0;
-  let created = 0;
-  let updated = 0;
   const ingestStart = Date.now();
 
   // Pre-fetch existing bibs for this event so we can report created vs updated
@@ -563,117 +544,109 @@ async function main() {
   // them after the athlete loop.
   const categoryTotalMap = new Map<string, { category: string; name: string; total: number }>();
 
-  async function ingestWorker() {
-    while (queue.length > 0) {
-      const row = queue.shift();
-      if (!row) break;
-      const obj = rowToObj(headers, row);
+  const parsed: AthleteEntry[] = [];
+  for (const row of rows) {
+    const obj = rowToObj(headers, row);
+    if (!obj["Bib"]) continue;
 
-      const athleteName = (obj["Name"] ?? "").trim();
+    const athleteName = (obj["Name"] ?? "").trim();
 
-      // Sum timeSeconds for all legs to get a numeric finish time.
-      // We use rawLegs (CSV column names) since the CSV uses original names.
-      // All legs — including the final run/finish leg — are part of the race clock.
-      const legTimes = rawLegs.map((l) => toFloat(obj[`${l} Time`]));
-      const finishSeconds = legTimes.every((t) => t !== null)
-        ? Math.round(legTimes.reduce((sum, t) => sum! + t!, 0)!)
-        : null;
+    // Sum timeSeconds for all legs to get a numeric finish time.
+    // We use rawLegs (CSV column names) since the CSV uses original names.
+    // All legs — including the final run/finish leg — are part of the race clock.
+    const legTimes = rawLegs.map((l) => toFloat(obj[`${l} Time`]));
+    const finishSeconds = legTimes.every((t) => t !== null)
+      ? Math.round(legTimes.reduce((sum, t) => sum! + t!, 0)!)
+      : null;
 
-      const athleteData = {
-        name: athleteName,
-        normalizedName: normalizeName(athleteName),
-        gender: toGender(obj["Gender"]),
-        division: (obj["Division"] ?? "").trim(),
-        country: normalizeCountry(obj["Country"]),
-        city: (obj["City"] ?? "").trim() || null,
-        team: (obj["Team"] ?? "").trim() || null,
-        status: toAthleteStatus(obj["Status"]),
-        finishTime: toTimeString(obj["Overall Finish Time"] || obj["Finish Time"]),
-        finishSeconds,
-        waveTime: toTimeString(obj["Wave Finish Time"]),
-        overallRank: toInt(obj["Overall Rank"]),
-        genderRank: toInt(obj["Gender Rank"]),
-        divisionRank: toInt(obj["Division Rank"]),
-      };
+    const athleteData = {
+      bib: obj["Bib"],
+      name: athleteName,
+      normalizedName: normalizeName(athleteName),
+      gender: toGender(obj["Gender"]),
+      division: (obj["Division"] ?? "").trim(),
+      country: normalizeCountry(obj["Country"]),
+      city: (obj["City"] ?? "").trim() || null,
+      team: (obj["Team"] ?? "").trim() || null,
+      status: toAthleteStatus(obj["Status"]),
+      finishTime: toTimeString(obj["Overall Finish Time"] || obj["Finish Time"]),
+      finishSeconds,
+      waveTime: toTimeString(obj["Wave Finish Time"]),
+      overallRank: toInt(obj["Overall Rank"]),
+      genderRank: toInt(obj["Gender Rank"]),
+      divisionRank: toInt(obj["Division Rank"]),
+    };
 
-      // Accumulate category totals — use the athlete's own gender/division as the name
-      const overallTotal = toInt(obj["Overall Category Total"]);
-      const genderTotal = toInt(obj["Gender Category Total"]);
-      const divisionTotal = toInt(obj["Division Category Total"]);
-      if (overallTotal != null) {
-        categoryTotalMap.set("overall|Overall", {
-          category: "overall",
-          name: "Overall",
-          total: overallTotal,
+    // Accumulate category totals — use the athlete's own gender/division as the name
+    const overallTotal = toInt(obj["Overall Category Total"]);
+    const genderTotal = toInt(obj["Gender Category Total"]);
+    const divisionTotal = toInt(obj["Division Category Total"]);
+    if (overallTotal != null) {
+      categoryTotalMap.set("overall|Overall", {
+        category: "overall",
+        name: "Overall",
+        total: overallTotal,
+      });
+    }
+    if (genderTotal != null && athleteData.gender) {
+      const key = `gender|${athleteData.gender}`;
+      if (!categoryTotalMap.has(key)) {
+        categoryTotalMap.set(key, {
+          category: "gender",
+          name: athleteData.gender,
+          total: genderTotal,
         });
-      }
-      if (genderTotal != null && athleteData.gender) {
-        const key = `gender|${athleteData.gender}`;
-        if (!categoryTotalMap.has(key)) {
-          categoryTotalMap.set(key, {
-            category: "gender",
-            name: athleteData.gender,
-            total: genderTotal,
-          });
-        }
-      }
-      if (divisionTotal != null && athleteData.division) {
-        const key = `division|${athleteData.division}`;
-        if (!categoryTotalMap.has(key)) {
-          categoryTotalMap.set(key, {
-            category: "division",
-            name: athleteData.division,
-            total: divisionTotal,
-          });
-        }
-      }
-
-      // Upsert athlete + all its segments in one transaction to cut round trips
-      const isNew = !existingBibs.has(obj["Bib"]);
-      await prisma.$transaction(async (tx) => {
-        const athlete = await tx.athlete.upsert({
-          where: { eventId_bib: { eventId: event.id, bib: obj["Bib"] } },
-          update: athleteData,
-          create: { eventId: event.id, bib: obj["Bib"], ...athleteData },
-        });
-
-        for (const canonical of canonicalLegs) {
-          const segmentId = segmentMap[canonical];
-          // Use the raw (CSV) leg name for column lookups; canonical name for DB keys.
-          const rawLeg = rawForCanonical[canonical];
-          const segData = {
-            timeSeconds: toFloat(obj[`${rawLeg} Time`]),
-            epochTime: toFloat(obj[`${rawLeg} EpochTime`]),
-            gained: toInt(obj[`${rawLeg} Gained`]),
-            lost: toInt(obj[`${rawLeg} Lost`]),
-            net: toInt(obj[`${rawLeg} Net`]),
-          };
-          await tx.athleteSegment.upsert({
-            where: { athleteId_segmentId: { athleteId: athlete.id, segmentId } },
-            update: segData,
-            create: { athleteId: athlete.id, segmentId, ...segData },
-          });
-        }
-      }, TX_OPTIONS);
-
-      if (isNew) created++;
-      else updated++;
-      completed++;
-      if (completed % 500 === 0 || completed === total) {
-        const elapsed = ((Date.now() - ingestStart) / 1000).toFixed(0);
-        const pct = Math.round((completed / total) * 100);
-        const rate = (completed / ((Date.now() - ingestStart) / 1000)).toFixed(0);
-        process.stdout.write(
-          `  ${completed}/${total} (${pct}%)  ${rate} athletes/s  ${elapsed}s elapsed\r`
-        );
       }
     }
+    if (divisionTotal != null && athleteData.division) {
+      const key = `division|${athleteData.division}`;
+      if (!categoryTotalMap.has(key)) {
+        categoryTotalMap.set(key, {
+          category: "division",
+          name: athleteData.division,
+          total: divisionTotal,
+        });
+      }
+    }
+
+    // Looping over segmentMap rather than the leg list gives one row per
+    // segment even when two CSV legs map to the same segment name.
+    const segments = Object.entries(segmentMap).map(([canonical, segmentId]) => {
+      // Use the raw (CSV) leg name for column lookups; canonical name for DB keys.
+      const rawLeg = rawForCanonical[canonical];
+      return {
+        segmentId,
+        timeSeconds: toFloat(obj[`${rawLeg} Time`]),
+        epochTime: toFloat(obj[`${rawLeg} EpochTime`]),
+        gained: toInt(obj[`${rawLeg} Gained`]),
+        lost: toInt(obj[`${rawLeg} Lost`]),
+        net: toInt(obj[`${rawLeg} Net`]),
+      };
+    });
+    parsed.push({ athlete: athleteData, segments });
   }
 
-  await Promise.all(Array.from({ length: CONCURRENCY }, ingestWorker));
+  const entries = dedupeByBib(parsed);
+  if (entries.length < parsed.length) {
+    console.warn(
+      `  ⚠ ${parsed.length - entries.length} row(s) repeat an earlier bib — keeping the last row for each`
+    );
+  }
 
+  let completed = 0;
+  for (const batch of chunk(entries, BATCH_SIZE)) {
+    await upsertAthletes(prisma, event.id, batch);
+    completed += batch.length;
+    const elapsed = (Date.now() - ingestStart) / 1000;
+    const pct = Math.round((completed / entries.length) * 100);
+    process.stdout.write(
+      `  ${completed}/${entries.length} (${pct}%)  ${(completed / elapsed).toFixed(0)} athletes/s  ${elapsed.toFixed(0)}s elapsed\r`
+    );
+  }
+
+  const updated = entries.filter((e) => existingBibs.has(e.athlete.bib)).length;
   console.log(
-    `\nDone. ${completed} athletes in ${((Date.now() - ingestStart) / 1000).toFixed(1)}s — ${created} created, ${updated} updated.\n`
+    `\nDone. ${completed} athletes in ${((Date.now() - ingestStart) / 1000).toFixed(1)}s — ${completed - updated} created, ${updated} updated.\n`
   );
 
   // ── Upsert CategoryResults ─────────────────────────────────────────────────

@@ -45,6 +45,7 @@ raceid
 racereplay
 raceresult
 raceresults
+recordset
 rpad
 sameorigin
 segmentid

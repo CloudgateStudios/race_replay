@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { netLabel, sumNet } from "@/lib/formatting";
 import { prisma } from "@/lib/prisma";
 import { loadOgFonts } from "@/lib/og-fonts";
 import { OgCard } from "@/lib/og-card";
@@ -32,15 +33,14 @@ export default async function Image({ params }: Props) {
   const status = athlete?.status ?? "FIN";
   const isDNF = status !== "FIN";
   const division = athlete?.division ?? "";
-  const totalNet = athlete?.segments.reduce((sum, s) => sum + (s.net ?? 0), 0) ?? 0;
-  const netLabel = totalNet > 0 ? `+${totalNet}` : String(totalNet);
+  const totalNet = sumNet(athlete?.segments ?? []);
   const netColor = totalNet > 0 ? "#22c55e" : totalNet < 0 ? "#ef4444" : "#ffffff";
 
   const stats = isDNF
     ? [{ label: "Status", value: status, color: "#ef4444" }]
     : [
         ...(athlete?.finishTime ? [{ label: "Finish Time", value: athlete.finishTime }] : []),
-        { label: "Overall Net", value: netLabel, color: netColor },
+        { label: "Overall Net", value: netLabel(totalNet), color: netColor },
       ];
 
   const fonts = await loadOgFonts();

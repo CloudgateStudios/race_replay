@@ -21,10 +21,12 @@ flname
 fouc
 genderrank
 geolocation
+hashtext
 hsts
 listname
 neon
 nextjs
+nextval
 noemit
 nosniff
 oklch
@@ -63,3 +65,4 @@ woff
 trinitytiming
 FINALTM
 DIVP
+xact

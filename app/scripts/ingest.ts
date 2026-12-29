@@ -52,6 +52,7 @@ import { readFileSync } from "fs";
 import { PrismaClient, AthleteStatus } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { chunk, dedupeByBib, upsertAthletes, type AthleteEntry } from "./ingest-batch";
+import { formatSummary, linkEventProfiles } from "./link-profiles";
 
 /**
  * Produces a stable, case-insensitive key from an athlete name.
@@ -682,6 +683,10 @@ async function main() {
     data: { finisherCount, totalCount },
   });
   console.log(`Event counts: ${finisherCount} finishers / ${totalCount} total.\n`);
+
+  // ── Link athlete profiles ──────────────────────────────────────────────────
+  console.log("Linking athletes to their results in other races...");
+  console.log(`${formatSummary(await linkEventProfiles(prisma, event.id))}\n`);
 
   await prisma.$disconnect();
 }

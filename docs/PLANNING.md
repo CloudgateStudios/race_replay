@@ -71,16 +71,15 @@ unique, because different people share names. When filling it in:
 **Steps:**
 
 1. ~~Add the `AthleteProfile` table and nullable `profileId` on `Athlete`.~~ Done.
-2. Backfill: group existing `Athlete` rows using the matching rules below, create
-   one `AthleteProfile` per group, and write `profileId` back to each row.
-3. Update ingest to apply the same rules and set `profileId` on each new athlete row.
+2. ~~Link results to profiles on ingest, using the matching rules below.~~ Done.
+3. Run `scripts/link-profiles.ts` once on production, after the release that
+   includes it, to link the results already there.
 
 **Matching rules:**
 
 Match on `normalizedName` plus an age group that allows for the same birth year.
-Race history already does this within one race; extend
-[`athlete-match.ts`](../app/src/lib/athlete-match.ts) to work across races.
-When unsure, leave `profileId` null: a missing link is better than showing
+Race history and profiles share the code in
+[`athlete-match.ts`](../app/src/lib/athlete-match.ts). When unsure, leave `profileId` null: a missing link is better than showing
 someone another person's results.
 
 | Case | Rule |
@@ -101,15 +100,14 @@ events, 28,929 results). It replaced the name + gender + country rule from #67.
 - `myraceresult` and `raceresults360` never supply a country.
 
 **Known limit:** two people with the same name and a similar age look like one
-person unless they enter the same event. Decide how to correct bad matches, e.g.
+person unless they enter the same event. Judging by how often that happens within
+one event, very roughly 2% of links between results join two people, mostly those
+with common names. Decide how to correct bad matches, e.g.
 a small override table that links or unlinks specific rows and survives a
 re-ingest.
 
 **Unlocks:** Item #6 (cross-race profile page), clean URL (`/athletes/[id]`),
 future athlete search.
-
-**Complexity:** Medium. Most of the work is in the matching rules, which the
-backfill and ingest must share.
 
 ---
 

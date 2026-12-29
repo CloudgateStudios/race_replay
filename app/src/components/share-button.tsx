@@ -1,21 +1,26 @@
 "use client";
 
 import { useState } from "react";
+import { buildShareText, type ShareDetails } from "@/lib/share-text";
 
-export function ShareButton() {
+export function ShareButton(details: ShareDetails) {
   const [copied, setCopied] = useState(false);
+
+  const shareText = buildShareText(details);
 
   async function handleShare() {
     const url = window.location.href;
     if (navigator.share) {
       try {
-        await navigator.share({ url });
+        await navigator.share({ title: details.athleteName, text: shareText, url });
         return;
-      } catch {
-        // User cancelled or share failed — fall through to clipboard
+      } catch (err) {
+        // Closing the share sheet isn't a request to copy. Anything else means
+        // sharing isn't available here, so fall through to the clipboard.
+        if (err instanceof Error && err.name === "AbortError") return;
       }
     }
-    await navigator.clipboard.writeText(url);
+    await navigator.clipboard.writeText(`${shareText}\n${url}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -31,7 +36,8 @@ export function ShareButton() {
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 16 16"
             fill="currentColor"
-            className="h-3.5 w-3.5 text-green-500"
+            className="text-gain h-3.5 w-3.5"
+            aria-hidden="true"
           >
             <path
               fillRule="evenodd"
@@ -39,7 +45,7 @@ export function ShareButton() {
               clipRule="evenodd"
             />
           </svg>
-          <span className="text-green-500">Copied!</span>
+          <span className="text-gain">Copied!</span>
         </>
       ) : (
         "Share"

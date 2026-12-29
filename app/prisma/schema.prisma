@@ -8,22 +8,30 @@ datasource db {
 }
 
 model Race {
-  id     Int     @id @default(autoincrement())
-  slug   String  @unique
-  name   String
-  events Event[]
+  id           Int     @id @default(autoincrement())
+  slug         String  @unique
+  name         String
+  location     String?
+  country      String?
+  distanceType String?
+  seriesName   String?
+  website      String?
+  events       Event[]
 }
 
 model Event {
-  id               Int              @id @default(autoincrement())
-  race             Race             @relation(fields: [raceId], references: [id])
-  raceId           Int
-  year             Int
-  type             EventType
-  date             DateTime         @db.Date
-  athletes         Athlete[]
-  segments         Segment[]
-  categoryResults  CategoryResult[]
+  id              Int              @id @default(autoincrement())
+  race            Race             @relation(fields: [raceId], references: [id])
+  raceId          Int
+  year            Int
+  type            EventType
+  date            DateTime         @db.Date
+  finisherCount   Int?
+  totalCount      Int?
+  description     String?
+  athletes        Athlete[]
+  segments        Segment[]
+  categoryResults CategoryResult[]
 
   @@unique([raceId, year])
 }
@@ -36,35 +44,40 @@ model Segment {
   displayOrder Int
   isFinish     Boolean          @default(false)
   athletes     AthleteSegment[]
+
+  @@index([eventId])
 }
 
 model Athlete {
-  id           Int              @id @default(autoincrement())
-  event        Event            @relation(fields: [eventId], references: [id])
-  eventId      Int
-  bib          String
-  name         String
-  gender       String
-  division     String
-  country      String
-  city         String?
-  team         String?
-  status       AthleteStatus
-  finishTime   String?
-  waveTime     String?
-  overallRank  Int?
-  genderRank   Int?
-  divisionRank Int?
-  segments     AthleteSegment[]
+  id             Int              @id @default(autoincrement())
+  event          Event            @relation(fields: [eventId], references: [id])
+  eventId        Int
+  bib            String
+  name           String
+  normalizedName String?
+  gender         Gender
+  division       String
+  country        String
+  city           String?
+  team           String?
+  status         AthleteStatus
+  finishTime     String?
+  finishSeconds  Int?
+  waveTime       String?
+  overallRank    Int?
+  genderRank     Int?
+  divisionRank   Int?
+  segments       AthleteSegment[]
 
   @@unique([eventId, bib])
+  @@index([normalizedName])
 }
 
 model AthleteSegment {
-  id          Int      @id @default(autoincrement())
-  athlete     Athlete  @relation(fields: [athleteId], references: [id])
+  id          Int     @id @default(autoincrement())
+  athlete     Athlete @relation(fields: [athleteId], references: [id])
   athleteId   Int
-  segment     Segment  @relation(fields: [segmentId], references: [id])
+  segment     Segment @relation(fields: [segmentId], references: [id])
   segmentId   Int
   timeSeconds Float?
   epochTime   Float?
@@ -73,15 +86,16 @@ model AthleteSegment {
   net         Int?
 
   @@unique([athleteId, segmentId])
+  @@index([segmentId])
 }
 
 model CategoryResult {
-  id        Int    @id @default(autoincrement())
-  event     Event  @relation(fields: [eventId], references: [id])
-  eventId   Int
-  category  String
-  name      String
-  total     Int
+  id       Int    @id @default(autoincrement())
+  event    Event  @relation(fields: [eventId], references: [id])
+  eventId  Int
+  category String
+  name     String
+  total    Int
 
   @@unique([eventId, category, name])
 }
@@ -96,4 +110,11 @@ enum AthleteStatus {
   DNF
   DSQ
   DNS
+}
+
+enum Gender {
+  Male
+  Female
+  Open
+  Unknown
 }

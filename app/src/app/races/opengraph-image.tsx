@@ -9,12 +9,12 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 export default async function Image() {
-  const [raceCount, athleteAgg] = await Promise.all([
+  const [raceCount, eventAgg] = await Promise.all([
     prisma.race.count(),
-    prisma.athlete.aggregate({ _count: { id: true } }),
+    prisma.event.aggregate({ _sum: { totalCount: true } }),
   ]);
 
-  const totalAthletes = athleteAgg._count.id;
+  const totalAthletes = eventAgg._sum.totalCount ?? 0;
   const fonts = await loadOgFonts();
 
   return new ImageResponse(

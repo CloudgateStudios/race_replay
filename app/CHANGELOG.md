@@ -1,6 +1,149 @@
 # Changelog
 
-All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
+All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
+
+## [0.13.1](https://github.com/CloudgateStudios/race_replay/compare/0.13.0...0.13.1) (2026-12-29)
+
+### Bug Fixes
+
+- correct race results and polish the UI ([#237](https://github.com/CloudgateStudios/race_replay/issues/237)) ([e967fdf](https://github.com/CloudgateStudios/race_replay/commit/e967fdf9a3f08a7c8839a5409350377a94210ec3))
+
+## [0.13.0](https://github.com/CloudgateStudios/race_replay/compare/0.12.2...0.13.0) (2026-12-25)
+
+### Features
+
+- ingest races in batches ([#235](https://github.com/CloudgateStudios/race_replay/issues/235)) ([b46bbbe](https://github.com/CloudgateStudios/race_replay/commit/b46bbbefae39b7d041f258e3888993843bc6fa74))
+- speed up race, results and athlete pages ([#231](https://github.com/CloudgateStudios/race_replay/issues/231)) ([101024e](https://github.com/CloudgateStudios/race_replay/commit/101024eeb37ee5bff325dcffbf44311315656dca))
+
+### [0.12.2](https://github.com/CloudgateStudios/race_replay/compare/0.12.1...0.12.2) (2026-12-10)
+
+### Features
+
+- **scraper:** add myraceresult provider for my.raceresult.com events ([#116](https://github.com/CloudgateStudios/race_replay/issues/116)) ([bdb7b32](https://github.com/CloudgateStudios/race_replay/commit/bdb7b324af8f130d028a0a6268ddecbbe97761d4))
+- **scraper:** add raceresults360 provider for Trinity Timing events ([#179](https://github.com/CloudgateStudios/race_replay/issues/179)) ([ea9611a](https://github.com/CloudgateStudios/race_replay/commit/ea9611ac8e37443cb315bc6ce1ffdc39cfb149c4))
+
+### Bug Fixes
+
+- **ingest:** size pg pool to worker count to stop P2028 failures ([#176](https://github.com/CloudgateStudios/race_replay/issues/176)) ([d0b1e39](https://github.com/CloudgateStudios/race_replay/commit/d0b1e39d21086e062d83aa9d6c65a4a131292fa8))
+
+### [0.12.1](https://github.com/CloudgateStudios/race_replay/compare/0.12.0...0.12.1) (2026-09-16)
+
+## [0.12.0](https://github.com/CloudgateStudios/race_replay/compare/0.11.4...0.12.0) (2026-08-04)
+
+### Bug Fixes
+
+- compare picker keeps athlete B when only B is selected ([#139](https://github.com/CloudgateStudios/race_replay/issues/139)) ([12b7465](https://github.com/CloudgateStudios/race_replay/commit/12b7465f3c9e0d41221cc809da4d57e1565956ed))
+- correct inverted faster/slower labels in race history ([#132](https://github.com/CloudgateStudios/race_replay/issues/132)) ([c2b0e5f](https://github.com/CloudgateStudios/race_replay/commit/c2b0e5fb94da6064cc3666bebd49fc3b0ea0eeb8))
+- highlight the faster finish time in the compare Overall row ([#140](https://github.com/CloudgateStudios/race_replay/issues/140)) ([d1b0100](https://github.com/CloudgateStudios/race_replay/commit/d1b010001b1e723a1b1cba35eefb4025fadf1cf4))
+- include finish leg when backfilling finishSeconds ([#133](https://github.com/CloudgateStudios/race_replay/issues/133)) ([ac2b217](https://github.com/CloudgateStudios/race_replay/commit/ac2b217ed03fb447fbf0e0733b75e98874acee79))
+- ingest finish-column warning accepts Finish Time ([#142](https://github.com/CloudgateStudios/race_replay/issues/142)) ([b1a39ec](https://github.com/CloudgateStudios/race_replay/commit/b1a39ec0fe10024dba7b08d8e900c4239f3e2798))
+- races page sort links preserve the active search query ([#141](https://github.com/CloudgateStudios/race_replay/issues/141)) ([bcfe2e5](https://github.com/CloudgateStudios/race_replay/commit/bcfe2e504d2c01cc26c3dcd0f08bde9685469b5a))
+- sort Finish column numerically by finishSeconds ([#131](https://github.com/CloudgateStudios/race_replay/issues/131)) ([9972d5e](https://github.com/CloudgateStudios/race_replay/commit/9972d5e293f33dcf7497a05b41ec2296abd436f1))
+- strip place prefix from raceresult division names ([#138](https://github.com/CloudgateStudios/race_replay/issues/138)) ([f934ee6](https://github.com/CloudgateStudios/race_replay/commit/f934ee6854e5457aea1f2bd7f86bf3e1cb2f2f0b))
+- treat scraper's --:--:-- time placeholder as null on ingest ([#134](https://github.com/CloudgateStudios/race_replay/issues/134)) ([6f02d76](https://github.com/CloudgateStudios/race_replay/commit/6f02d7634c44920a12eb264c91b75211e8dc1274))
+- validate dir/page/year URL params instead of 500ing ([#135](https://github.com/CloudgateStudios/race_replay/issues/135)) ([8513dde](https://github.com/CloudgateStudios/race_replay/commit/8513dde7dcd5450daa99c14366260a685552f8ae))
+
+### [0.11.4](https://github.com/CloudgateStudios/race_replay/compare/0.11.3...0.11.4) (2026-08-04)
+
+### Bug Fixes
+
+- correct passing counts for mass-start Pro waves ([#107](https://github.com/CloudgateStudios/race_replay/issues/107)) ([c5192f7](https://github.com/CloudgateStudios/race_replay/commit/c5192f7043d071d58400356c7b0c3f4bd1105a88))
+
+### [0.11.3](https://github.com/CloudgateStudios/race_replay/compare/0.11.2...0.11.3) (2026-07-29)
+
+### [0.11.2](https://github.com/CloudgateStudios/race_replay/compare/0.11.1...0.11.2) (2026-07-15)
+
+### Features
+
+- add sitemap.xml route referenced by robots.txt ([#125](https://github.com/CloudgateStudios/race_replay/issues/125)) ([47b98a7](https://github.com/CloudgateStudios/race_replay/commit/47b98a728a68a7c228ebef22f8c1685b788e7fba))
+
+### Bug Fixes
+
+- 404 race pages that have no events ([#127](https://github.com/CloudgateStudios/race_replay/issues/127)) ([792790f](https://github.com/CloudgateStudios/race_replay/commit/792790f99d8a3fd05656e229eb1929318d5d1afe))
+- escape < in JSON-LD structured data block ([#124](https://github.com/CloudgateStudios/race_replay/issues/124)) ([60b0834](https://github.com/CloudgateStudios/race_replay/commit/60b083436369e1a079bc3a64ee1048e9da5c69b5))
+- guard ingest against empty leg lists and newlines in CSV values ([#129](https://github.com/CloudgateStudios/race_replay/issues/129)) ([a8acf88](https://github.com/CloudgateStudios/race_replay/commit/a8acf886be3cdfe69f23c4f01c452503cbdbf2b1))
+- harden query param parsing against malformed URLs ([#123](https://github.com/CloudgateStudios/race_replay/issues/123)) ([94e01be](https://github.com/CloudgateStudios/race_replay/commit/94e01be3f644fe8fdfcd76d10198fa90a74a2d6f))
+- harden the request-race email endpoint ([#126](https://github.com/CloudgateStudios/race_replay/issues/126)) ([3fd6192](https://github.com/CloudgateStudios/race_replay/commit/3fd6192a2d23af15daf03ecc9a34cc2596b2992f))
+- resolve raceresult splits from all records, not just the first ([#128](https://github.com/CloudgateStudios/race_replay/issues/128)) ([b7ee6c0](https://github.com/CloudgateStudios/race_replay/commit/b7ee6c099d467446968b9f05efc32eb54ab6693a))
+- theme toggle shows wrong state after page refresh ([#115](https://github.com/CloudgateStudios/race_replay/issues/115)) ([4246fa8](https://github.com/CloudgateStudios/race_replay/commit/4246fa8a56a3130abb19fa0776ef58580283e490)), closes [#8](https://github.com/CloudgateStudios/race_replay/issues/8)
+
+### [0.11.1](https://github.com/CloudgateStudios/race_replay/compare/0.11.0...0.11.1) (2026-06-24)
+
+### Bug Fixes
+
+- **security:** add HTTP security headers to Next.js config ([#112](https://github.com/CloudgateStudios/race_replay/issues/112)) ([7564c11](https://github.com/CloudgateStudios/race_replay/commit/7564c1161cf423ca53ec6cc05fcc80b6a4b597c8))
+- **security:** replace dangerouslySetInnerHTML theme script with Script component ([#114](https://github.com/CloudgateStudios/race_replay/issues/114)) ([65a426b](https://github.com/CloudgateStudios/race_replay/commit/65a426b9405c4a97ff3b4953fd3d85d3ee16d308)), closes [#8](https://github.com/CloudgateStudios/race_replay/issues/8)
+- **security:** SSRF allowlist, SECURITY.md, and README dev warning ([#113](https://github.com/CloudgateStudios/race_replay/issues/113)) ([ff86e7d](https://github.com/CloudgateStudios/race_replay/commit/ff86e7d45b5a246987754077add9fc39f7826af9)), closes [#7](https://github.com/CloudgateStudios/race_replay/issues/7) [#10](https://github.com/CloudgateStudios/race_replay/issues/10) [#9](https://github.com/CloudgateStudios/race_replay/issues/9)
+
+## [0.11.0](https://github.com/CloudgateStudios/race_replay/compare/0.10.0...0.11.0) (2026-06-17)
+
+### Features
+
+- provider-based scraper architecture + raceresult.com (myrace.ai) support ([#104](https://github.com/CloudgateStudios/race_replay/issues/104)) ([f1987ed](https://github.com/CloudgateStudios/race_replay/commit/f1987ed0ef3b884902a942874463b34e095bd3b4)), closes [#103](https://github.com/CloudgateStudios/race_replay/issues/103) [#103](https://github.com/CloudgateStudios/race_replay/issues/103)
+- Request a Race form with email notification ([#103](https://github.com/CloudgateStudios/race_replay/issues/103)) ([f7de89a](https://github.com/CloudgateStudios/race_replay/commit/f7de89abe1ce7d5e53ec493e97d86f5f8b815723))
+
+### Bug Fixes
+
+- add robots.txt and noindex to stop crawlers hammering /compare ([#106](https://github.com/CloudgateStudios/race_replay/issues/106)) ([70c2fdf](https://github.com/CloudgateStudios/race_replay/commit/70c2fdf2c4db00a85ed1c78347d40f589475f139))
+
+## [0.10.0](https://github.com/CloudgateStudios/race_replay/compare/0.9.3...0.10.0) (2026-06-17)
+
+### [0.9.3](https://github.com/CloudgateStudios/race_replay/compare/0.9.2...0.9.3) (2026-06-12)
+
+### Bug Fixes
+
+- route PostHog events through reverse proxy to avoid ad blockers ([#97](https://github.com/CloudgateStudios/race_replay/issues/97)) ([6a4dc07](https://github.com/CloudgateStudios/race_replay/commit/6a4dc071298e8cb48506a1a53636e08d50da1ce2))
+
+### [0.9.2](https://github.com/CloudgateStudios/race_replay/compare/0.9.1...0.9.2) (2026-06-10)
+
+### Features
+
+- add ironman florida config ([#95](https://github.com/CloudgateStudios/race_replay/issues/95)) ([694c1ae](https://github.com/CloudgateStudios/race_replay/commit/694c1ae7bafa7cd54e507ee3c364c56c830408db))
+- PostHog analytics — pageviews and share events ([#96](https://github.com/CloudgateStudios/race_replay/issues/96)) ([447ba51](https://github.com/CloudgateStudios/race_replay/commit/447ba51cbace0a83cf3e7da660867fcc222f6592))
+
+### [0.9.1](https://github.com/CloudgateStudios/race_replay/compare/0.9.0...0.9.1) (2026-06-10)
+
+### Features
+
+- add config for madison 70.3 ([#90](https://github.com/CloudgateStudios/race_replay/issues/90)) ([699ae59](https://github.com/CloudgateStudios/race_replay/commit/699ae596d2d86f5c84aa5b236b7f1962f3a3e2e6))
+- race detail page — stat strip, entry chart, year table ([#91](https://github.com/CloudgateStudios/race_replay/issues/91)) ([0fa7fab](https://github.com/CloudgateStudios/race_replay/commit/0fa7fabc7f150ef2ce9b2b6622b74fcf314aa31f))
+- show View [name] CTA when search has exactly one result ([#93](https://github.com/CloudgateStudios/race_replay/issues/93)) ([5a07ff5](https://github.com/CloudgateStudios/race_replay/commit/5a07ff5a054508c0b06336c33dcd278ba0dc8cab))
+- year-over-year delta badges on athlete race history table (E1) ([#94](https://github.com/CloudgateStudios/race_replay/issues/94)) ([9256133](https://github.com/CloudgateStudios/race_replay/commit/92561336a97e409984ff022cf1657036b5df2176))
+
+### Bug Fixes
+
+- populate GitHub release body from CHANGELOG section ([#89](https://github.com/CloudgateStudios/race_replay/issues/89)) ([91c7622](https://github.com/CloudgateStudios/race_replay/commit/91c76220c76619064ce3b0869f505c869a5857fa))
+
+## [0.9.0](https://github.com/CloudgateStudios/race_replay/compare/0.8.0...0.9.0) (2026-06-10)
+
+### Features
+
+- add config for rockford and penn ([#85](https://github.com/CloudgateStudios/race_replay/issues/85)) ([a616bb4](https://github.com/CloudgateStudios/race_replay/commit/a616bb42dc9f576ea5a347e3d1af6095c1978cb3))
+- normalize segment names via races.config.json segmentNames map ([#83](https://github.com/CloudgateStudios/race_replay/issues/83)) ([2ca46cc](https://github.com/CloudgateStudios/race_replay/commit/2ca46cc534047e4702b94924baa31ee572bc7ea1))
+- share improvements — rich pre-filled share text ([#88](https://github.com/CloudgateStudios/race_replay/issues/88)) ([b9bbaac](https://github.com/CloudgateStudios/race_replay/commit/b9bbaacfea128ced55f3ed2c21f083b14cd4836c))
+- UI cleanup — races table, search, sort, TRI badge, full-width gradient ([#87](https://github.com/CloudgateStudios/race_replay/issues/87)) ([a477892](https://github.com/CloudgateStudios/race_replay/commit/a477892340771b91135baab2fe936986bed7af1f))
+- update about page ([#86](https://github.com/CloudgateStudios/race_replay/issues/86)) ([13d3f51](https://github.com/CloudgateStudios/race_replay/commit/13d3f513072de67a091c71c817ba205cc8a9be71))
+
+### Bug Fixes
+
+- update config ([#84](https://github.com/CloudgateStudios/race_replay/issues/84)) ([43ff91c](https://github.com/CloudgateStudios/race_replay/commit/43ff91c4a5b32e0cf617a9c41805ee0b452d2da0))
+
+## [0.8.0](https://github.com/CloudgateStudios/race_replay/compare/0.7.0...0.8.0) (2026-06-09)
+
+### Features
+
+- Multi-year race history on athlete detail page ([#70](https://github.com/CloudgateStudios/race_replay/issues/70)) ([c54d046](https://github.com/CloudgateStudios/race_replay/commit/c54d046b6d634471639e009a0b08bae0d7e46eaf))
+- S1 — race metadata fields on Race model ([#76](https://github.com/CloudgateStudios/race_replay/issues/76)) ([7b6f889](https://github.com/CloudgateStudios/race_replay/commit/7b6f88907a2d1220f1fa52bcee34ea2a5070aef7))
+- S2 — event metadata fields (finisherCount, totalCount, etc.) ([#78](https://github.com/CloudgateStudios/race_replay/issues/78)) ([40ec1f5](https://github.com/CloudgateStudios/race_replay/commit/40ec1f56b4774eaca8271974b413409d0e0a9c10))
+- T2 — normalize Athlete.gender to Gender enum ([#79](https://github.com/CloudgateStudios/race_replay/issues/79)) ([c8f907e](https://github.com/CloudgateStudios/race_replay/commit/c8f907e2d0bb5aa55b254ea2cf501a5453ba2fb6))
+- T3 — add finishSeconds to Athlete ([#77](https://github.com/CloudgateStudios/race_replay/issues/77)) ([fa4f763](https://github.com/CloudgateStudios/race_replay/commit/fa4f763fc20ba2719e221eed86cb783ba98acdc9))
+
+## [0.7.0](https://github.com/CloudgateStudios/race_replay/compare/0.6.1...0.7.0) (2026-06-08)
+
+### Features
+
+- Add normalizedName to Athlete for cross-year/cross-race matching ([#69](https://github.com/CloudgateStudios/race_replay/issues/69)) ([7f481e5](https://github.com/CloudgateStudios/race_replay/commit/7f481e5608cb7656cc1f2193420c9403732695b3))
+- athlete comparison view ([#68](https://github.com/CloudgateStudios/race_replay/issues/68)) ([960098f](https://github.com/CloudgateStudios/race_replay/commit/960098f604e5a2221076af78c431e5a4f9d6cb3f))
 
 ### [0.6.1](https://github.com/CloudgateStudios/race_replay/compare/0.6.0...0.6.1) (2026-06-08)
 

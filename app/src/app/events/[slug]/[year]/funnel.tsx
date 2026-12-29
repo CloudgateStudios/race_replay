@@ -11,21 +11,21 @@ interface SegmentCount {
 }
 
 interface Props {
-  totalAthletes: number;
+  startedCount: number;
   finisherCount: number;
   segmentCounts: SegmentCount[];
 }
 
-export function EventFunnel({ totalAthletes, finisherCount, segmentCounts }: Props) {
+export function EventFunnel({ startedCount, finisherCount, segmentCounts }: Props) {
   const [expanded, setExpanded] = useState(false);
 
-  const pctOf = (n: number) => (totalAthletes > 0 ? ((n / totalAthletes) * 100).toFixed(1) : "0.0");
+  const pctOf = (n: number) => (startedCount > 0 ? ((n / startedCount) * 100).toFixed(1) : "0.0");
 
   const finishPct = pctOf(finisherCount);
 
   // Build the full ordered row list for the bar chart
   const rows = [
-    { key: "started", label: "Started", count: totalAthletes, isFinish: false },
+    { key: "started", label: "Started", count: startedCount, isFinish: false },
     ...segmentCounts
       .filter((seg) => !seg.isFinish)
       .map((seg) => ({
@@ -50,20 +50,34 @@ export function EventFunnel({ totalAthletes, finisherCount, segmentCounts }: Pro
 
   return (
     <div className="mb-6">
-      <p className="text-muted-foreground mb-2 text-xs font-semibold tracking-wider uppercase">
-        Participation
-      </p>
+      <div className="mb-2 flex items-center justify-between">
+        <p className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
+          Participation
+        </p>
+        {/* Kept out of the chart so every bar has the same full width. */}
+        {rows.length > 2 && (
+          <button
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            className="text-muted-foreground hover:text-foreground hidden items-center gap-1 text-xs transition-colors sm:flex"
+          >
+            {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+            {expanded ? "Hide legs" : "Show legs"}
+          </button>
+        )}
+      </div>
 
       {/* ── Mobile: summary pill, expandable ── */}
       <div className="sm:hidden">
         <button
           onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
           className="bg-muted/40 flex w-full items-center justify-between rounded-lg border px-4 py-3 text-left"
         >
           <span className="text-sm">
-            <span className="font-semibold tabular-nums">{totalAthletes.toLocaleString()}</span>
+            <span className="font-semibold tabular-nums">{startedCount.toLocaleString()}</span>
             <span className="text-muted-foreground"> started · </span>
-            <span className="text-primary font-semibold tabular-nums">
+            <span className="text-primary-text font-semibold tabular-nums">
               {finisherCount.toLocaleString()}
             </span>
             <span className="text-muted-foreground"> finished ({finishPct}%)</span>
@@ -84,13 +98,13 @@ export function EventFunnel({ totalAthletes, finisherCount, segmentCounts }: Pro
                 return (
                   <div key={row.key} className="flex items-center justify-between py-2">
                     <span
-                      className={`text-sm ${isBigDrop ? "font-medium text-orange-500" : "text-muted-foreground"}`}
+                      className={`text-sm ${isBigDrop ? "text-primary-text font-medium" : "text-muted-foreground"}`}
                     >
                       {row.label}
                       {isBigDrop && <span className="ml-1 text-xs">↓ biggest drop</span>}
                     </span>
                     <span
-                      className={`text-sm font-semibold tabular-nums ${row.isFinish ? "text-primary" : ""}`}
+                      className={`text-sm font-semibold tabular-nums ${row.isFinish ? "text-primary-text" : ""}`}
                     >
                       {row.count.toLocaleString()}{" "}
                       <span className="text-muted-foreground font-normal">{pct}%</span>
@@ -108,24 +122,21 @@ export function EventFunnel({ totalAthletes, finisherCount, segmentCounts }: Pro
         <div className="space-y-2">
           {rows
             .filter((row, i) => expanded || i === 0 || row.isFinish)
-            .map((row, _, visible) => {
+            .map((row) => {
               const originalIdx = rows.findIndex((r) => r.key === row.key);
               const pct = pctOf(row.count);
-              const barPct = totalAthletes > 0 ? (row.count / totalAthletes) * 100 : 0;
+              const barPct = startedCount > 0 ? (row.count / startedCount) * 100 : 0;
               const isBigDrop = originalIdx === maxDropIdx;
               const drop = originalIdx > 0 ? rows[originalIdx - 1].count - row.count : 0;
-              const isLast = row.key === visible[visible.length - 1].key;
 
               return (
                 <div key={row.key} className="flex items-center gap-3">
                   {/* Label */}
                   <span
                     className={`w-20 shrink-0 text-right text-sm ${
-                      isBigDrop
-                        ? "font-medium text-orange-500"
-                        : row.isFinish
-                          ? "text-primary font-medium"
-                          : "text-muted-foreground"
+                      isBigDrop || row.isFinish
+                        ? "text-primary-text font-medium"
+                        : "text-muted-foreground"
                     }`}
                   >
                     {row.label}
@@ -149,34 +160,18 @@ export function EventFunnel({ totalAthletes, finisherCount, segmentCounts }: Pro
                   <div className="w-32 shrink-0 text-sm tabular-nums">
                     <span
                       className={`font-semibold ${
-                        isBigDrop ? "text-orange-500" : row.isFinish ? "text-primary" : ""
+                        isBigDrop || row.isFinish ? "text-primary-text" : ""
                       }`}
                     >
                       {row.count.toLocaleString()}
                     </span>
                     <span className="text-muted-foreground ml-1">{pct}%</span>
                     {isBigDrop && drop > 0 && (
-                      <span className="ml-2 text-xs text-orange-400">−{drop.toLocaleString()}</span>
+                      <span className="text-primary-text ml-2 text-xs">
+                        −{drop.toLocaleString()}
+                      </span>
                     )}
                   </div>
-
-                  {/* Expand/collapse toggle — sits on the Finished row */}
-                  {isLast && rows.length > 2 && (
-                    <button
-                      onClick={() => setExpanded((v) => !v)}
-                      className="text-muted-foreground hover:text-foreground flex shrink-0 items-center gap-1 text-xs transition-colors"
-                    >
-                      {expanded ? (
-                        <>
-                          <ChevronUp className="h-3 w-3" /> collapse
-                        </>
-                      ) : (
-                        <>
-                          <ChevronDown className="h-3 w-3" /> show legs
-                        </>
-                      )}
-                    </button>
-                  )}
                 </div>
               );
             })}

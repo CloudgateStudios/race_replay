@@ -2,7 +2,7 @@
 /**
  * ingest.ts
  *
- * Reads a _passing.csv produced by analyze-passing.mjs and upserts all data
+ * Reads a _passing.csv produced by scraper/racereplay.mjs and upserts all data
  * into the RaceReplay database via Prisma.
  *
  * Usage (run from the app/ directory):
@@ -13,20 +13,26 @@
  *     --event-type <triathlon|road_race> \
  *     --event-date <YYYY-MM-DD>
  *
+ * Race metadata (location, country, distanceType, seriesName, website) is
+ * loaded automatically from scripts/races.config.json if an entry exists for
+ * the slug. CLI flags override the config file value for that field.
+ *
  * Examples:
- *   npx tsx scripts/ingest.ts ../scripts/data/IRM-CHATTANOOGA703-2026_passing.csv \
+ *   npx tsx scripts/ingest.ts ../scraper/data/IRM-CHATTANOOGA703-2026_passing.csv \
  *     --slug im-703-chattanooga \
  *     --race-name "IM 70.3 Chattanooga" \
  *     --year 2026 \
  *     --event-type triathlon \
  *     --event-date 2026-05-18
  *
- *   npx tsx scripts/ingest.ts ../scripts/data/BASS2026_passing.csv \
- *     --slug shamrock-shuffle \
- *     --race-name "Bank of America Shamrock Shuffle" \
+ *   # Override a single field from the config:
+ *   npx tsx scripts/ingest.ts ../scraper/data/IRM-CHATTANOOGA703-2026_passing.csv \
+ *     --slug im-703-chattanooga \
+ *     --race-name "IM 70.3 Chattanooga" \
  *     --year 2026 \
- *     --event-type road_race \
- *     --event-date 2026-03-29
+ *     --event-type triathlon \
+ *     --event-date 2026-05-18 \
+ *     --website https://www.ironman.com/im703-chattanooga-2026
  *
  * Safe to re-run — all writes are upserts keyed on (slug, year, bib).
  *
@@ -42,13 +48,64 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 config({ path: path.resolve(__dirname, "../.env.local") });
 
 import fs from "fs/promises";
+import { readFileSync } from "fs";
 import { PrismaClient, AthleteStatus } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { chunk, dedupeByBib, upsertAthletes, type AthleteEntry } from "./ingest-batch";
+
+/**
+ * Produces a stable, case-insensitive key from an athlete name.
+ * Used to match the same person across years / races.
+ *
+ * Steps:
+ *   1. Lowercase
+ *   2. Decompose accented chars (NFD) and strip combining marks — é→e, ñ→n
+ *   3. Remove all punctuation and non-alphanumeric characters
+ *   4. Collapse multiple spaces, trim
+ *
+ * Examples:
+ *   "Alfredo Ramírez Pinho" → "alfredo ramirez pinho"
+ *   "O'Brien, Sean"         → "obrien sean"
+ *   "Tom  Arra"             → "tom arra"
+ */
+export function normalizeName(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "") // strip combining diacritical marks
+    .replace(/[^a-z0-9\s]/g, "") // remove punctuation
+    .replace(/\s+/g, " ") // collapse whitespace
+    .trim();
+}
+
+// Athletes per transaction. Each batch is two statements however many athletes
+// it holds, so a larger batch means fewer round trips to a remote database.
+const BATCH_SIZE = 500;
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
 const prisma = new PrismaClient({ adapter });
 
 // ─── Arg parsing ─────────────────────────────────────────────────────────────
+
+interface RaceMetadata {
+  location?: string;
+  country?: string;
+  distanceType?: string;
+  seriesName?: string;
+  website?: string;
+  /**
+   * Maps raw CSV leg names to canonical segment names stored in the DB.
+   * Example: { "FINISH": "Run" } renames the FINISH leg to "Run" for all
+   * triathlon events so segments are consistent across years.
+   */
+  segmentNames?: Record<string, string>;
+  /**
+   * Documented hint for which --points flag to pass to racereplay.mjs when
+   * scraping this race. Not used by ingest.ts directly — serves as a reminder
+   * to force canonical checkpoints (e.g. collapsing extra run splits in 2022).
+   */
+  scraperPoints?: string;
+}
 
 interface Args {
   csvFile: string;
@@ -58,6 +115,17 @@ interface Args {
   eventType: "TRIATHLON" | "ROAD_RACE";
   eventDate: Date;
   dryRun: boolean;
+  metadata: RaceMetadata;
+}
+
+function loadRacesConfig(): Record<string, RaceMetadata> {
+  try {
+    const configPath = path.resolve(__dirname, "races.config.json");
+    const raw = readFileSync(configPath, "utf8");
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
 }
 
 function parseArgs(argv: string[]): Args {
@@ -98,14 +166,30 @@ function parseArgs(argv: string[]): Args {
     process.exit(1);
   }
 
+  const slug = flags["slug"] ?? "";
+
+  // Merge config file → CLI args (CLI takes precedence)
+  const configMetadata = loadRacesConfig()[slug] ?? {};
+  const metadata: RaceMetadata = {
+    location: flags["location"] ?? configMetadata.location,
+    country: flags["country"] ?? configMetadata.country,
+    distanceType: flags["distance-type"] ?? configMetadata.distanceType,
+    seriesName: flags["series-name"] ?? configMetadata.seriesName,
+    website: flags["website"] ?? configMetadata.website,
+    // segmentNames and scraperPoints come from config only (no CLI override needed)
+    segmentNames: configMetadata.segmentNames,
+    scraperPoints: configMetadata.scraperPoints,
+  };
+
   return {
     csvFile: path.resolve(csvFile),
-    slug: flags["slug"] ?? "",
+    slug,
     raceName: flags["race-name"] ?? "",
     year: parseInt(flags["year"] ?? "0", 10),
     eventType: rawType as "TRIATHLON" | "ROAD_RACE",
     eventDate: new Date(flags["event-date"] ?? ""),
     dryRun,
+    metadata,
   };
 }
 
@@ -168,6 +252,84 @@ export function toAthleteStatus(val: string | undefined): AthleteStatus {
   return AthleteStatus.FIN;
 }
 
+// ─── Country helper ───────────────────────────────────────────────────────────
+
+// Maps known non-alpha-2 country codes to their ISO 3166-1 alpha-2 equivalents.
+// Extend as new data sources with non-standard codes are encountered.
+const COUNTRY_CORRECTIONS: Record<string, string> = {
+  RUS: "RU",
+  USA: "US",
+  GBR: "GB",
+  CAN: "CA",
+  AUS: "AU",
+  DEU: "DE",
+  FRA: "FR",
+  ITA: "IT",
+  ESP: "ES",
+  BRA: "BR",
+  JPN: "JP",
+  CHN: "CN",
+};
+
+const ALPHA2_RE = /^[A-Z]{2}$/;
+
+export function normalizeCountry(val: string | undefined): string {
+  const raw = (val ?? "").trim();
+  const upper = raw.toUpperCase();
+  const corrected = COUNTRY_CORRECTIONS[upper] ?? raw;
+  return corrected;
+}
+
+export function warnBadCountries(rows: string[][], headers: string[]): void {
+  const countryIdx = headers.indexOf("Country");
+  if (countryIdx === -1) return;
+
+  const bad = new Map<string, number>();
+  for (const row of rows) {
+    const raw = (row[countryIdx] ?? "").trim();
+    if (raw === "") continue; // blanks are expected
+    const upper = raw.toUpperCase();
+    const corrected = COUNTRY_CORRECTIONS[upper] ?? raw;
+    if (!ALPHA2_RE.test(corrected)) {
+      bad.set(raw, (bad.get(raw) ?? 0) + 1);
+    }
+  }
+
+  for (const [code, count] of bad.entries()) {
+    console.warn(
+      `  ⚠ Unrecognized country code "${code}" (${count} athlete${count === 1 ? "" : "s"}) — not a valid ISO 3166-1 alpha-2 code and no correction mapping found`
+    );
+  }
+}
+
+// ─── Gender helper ────────────────────────────────────────────────────────────
+
+import { Gender } from "../src/generated/prisma/client";
+
+export function toGender(val: string | undefined): Gender {
+  switch ((val ?? "").trim().toLowerCase()) {
+    case "male":
+    case "m":
+      return Gender.Male;
+    case "female":
+    case "f":
+      return Gender.Female;
+    case "open":
+    case "o":
+      return Gender.Open;
+    default:
+      return Gender.Unknown;
+  }
+}
+
+/**
+ * Whether a bib identifies an athlete. CSVs written before the scraper checked
+ * for this can hold a missing bib as the text "undefined".
+ */
+export function isValidBib(val: string | undefined): boolean {
+  return !["", "undefined", "null"].includes((val ?? "").trim());
+}
+
 // ─── Value helpers ────────────────────────────────────────────────────────────
 
 export function toInt(val: string | undefined): number | null {
@@ -181,6 +343,17 @@ export function toFloat(val: string | undefined): number | null {
   if (val.includes(":")) return timeToSeconds(val);
   const n = parseFloat(val);
   return isNaN(n) ? null : n;
+}
+
+/**
+ * Normalizes a display-time CSV value. The scraper writes "--:--:--" for
+ * missing times (DNF/DNS rows); treat that placeholder — or any value with
+ * no digits — as null so the UI's null fallbacks apply.
+ */
+export function toTimeString(val: string | undefined): string | null {
+  const trimmed = (val ?? "").trim();
+  if (!trimmed || !/\d/.test(trimmed)) return null;
+  return trimmed;
 }
 
 export function timeToSeconds(t: string): number | null {
@@ -206,7 +379,9 @@ const EXPECTED_COLS = [
   "Status",
   "Wave Finish Time",
 ];
-const EXPECTED_FINISH_COLS = ["Overall Finish Time"];
+// Either column satisfies the finish-time check — athleteData falls back from
+// "Overall Finish Time" to "Finish Time" (see the finishTime field below).
+const EXPECTED_FINISH_COLS = ["Overall Finish Time", "Finish Time"];
 const EXPECTED_RANK_COLS = ["Overall Rank", "Gender Rank", "Division Rank"];
 
 export function warnMissingColumns(headers: string[]): void {
@@ -231,7 +406,9 @@ export function warnMissingColumns(headers: string[]): void {
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 async function main() {
-  const { csvFile, slug, raceName, year, eventType, eventDate, dryRun } = parseArgs(process.argv);
+  const { csvFile, slug, raceName, year, eventType, eventDate, dryRun, metadata } = parseArgs(
+    process.argv
+  );
 
   console.log(`\nIngesting: ${csvFile}`);
   if (!dryRun) {
@@ -239,19 +416,43 @@ async function main() {
     console.log(`  Year:  ${year}`);
     console.log(`  Type:  ${eventType}`);
     console.log(`  Date:  ${eventDate.toISOString().slice(0, 10)}`);
+    if (metadata.location) console.log(`  Location:     ${metadata.location}`);
+    if (metadata.country) console.log(`  Country:      ${metadata.country}`);
+    if (metadata.distanceType) console.log(`  Distance:     ${metadata.distanceType}`);
+    if (metadata.seriesName) console.log(`  Series:       ${metadata.seriesName}`);
+    if (metadata.website) console.log(`  Website:      ${metadata.website}`);
   }
   console.log();
 
   const raw = await fs.readFile(csvFile, "utf8");
   const { headers, rows } = parseCSV(raw);
-  const legs = detectLegs(headers);
 
-  console.log(`Detected legs:   ${legs.length > 0 ? legs.join(", ") : "(none)"}`);
+  // rawLegs: leg names as they appear in the CSV (e.g. ["SWIM","T1","BIKE","T2","FINISH"])
+  const rawLegs = detectLegs(headers);
+
+  // canonicalLegs: names stored in the DB, after applying any segmentNames renames.
+  // The rename map lives in races.config.json per slug (e.g. { "FINISH": "Run" }).
+  const nameMap = metadata.segmentNames ?? {};
+  const canonicalLegs = rawLegs.map((l) => nameMap[l] ?? l);
+
+  // rawForCanonical: reverse map so CSV column lookups use the original leg name.
+  const rawForCanonical: Record<string, string> = Object.fromEntries(
+    canonicalLegs.map((canonical, i) => [canonical, rawLegs[i]])
+  );
+
+  const renamed = rawLegs
+    .map((raw, i) => (nameMap[raw] ? `${raw} → ${canonicalLegs[i]}` : null))
+    .filter(Boolean);
+
+  console.log(`Detected legs:   ${rawLegs.length > 0 ? rawLegs.join(", ") : "(none)"}`);
+  if (renamed.length > 0) console.log(`Renamed legs:    ${renamed.join(", ")}`);
+  console.log(`Stored as:       ${canonicalLegs.join(", ")}`);
   console.log(`Athlete rows:    ${rows.length}`);
   console.log(`All CSV columns: ${headers.join(", ")}\n`);
 
   console.log("Column check:");
   warnMissingColumns(headers);
+  warnBadCountries(rows, headers);
   console.log();
 
   if (dryRun) {
@@ -259,11 +460,29 @@ async function main() {
     return;
   }
 
+  // A CSV with no "<Leg> Time" columns is never valid input — without this
+  // guard every athlete would ingest with finishSeconds = 0 (an empty
+  // legTimes array vacuously passes the .every() check below) and no segments.
+  if (rawLegs.length === 0) {
+    console.error(
+      'No leg columns detected (no headers ending in " Time") — refusing to ingest. ' +
+        "Is this a _passing.csv produced by racereplay.mjs?"
+    );
+    process.exit(1);
+  }
+
   // ── Upsert Race ────────────────────────────────────────────────────────────
+  // Metadata fields (location, country, etc.) are only updated when a value is
+  // provided — undefined fields are omitted so existing DB values are preserved.
+  // segmentNames and scraperPoints are config-only; strip them before writing to DB.
+  const { segmentNames: _segNames, scraperPoints: _scraperPts, ...dbMetadata } = metadata;
+  const metadataUpdate = Object.fromEntries(
+    Object.entries(dbMetadata).filter(([, v]) => v !== undefined)
+  );
   const race = await prisma.race.upsert({
     where: { slug },
-    update: { name: raceName },
-    create: { slug, name: raceName },
+    update: { name: raceName, ...metadataUpdate },
+    create: { slug, name: raceName, ...metadataUpdate },
   });
   console.log(`Race: ${race.name} (id=${race.id})`);
 
@@ -276,13 +495,16 @@ async function main() {
   console.log(`Event: id=${event.id}`);
 
   // ── Upsert Segments ───────────────────────────────────────────────────────
+  // Store canonical names in the DB. The last leg is always isFinish=true
+  // (position-based, not name-based) since the final checkpoint is the finish
+  // line regardless of what it's called ("Finish", "Run", etc.).
   const segmentMap: Record<string, number> = {};
-  for (let i = 0; i < legs.length; i++) {
-    const name = legs[i];
+  for (let i = 0; i < canonicalLegs.length; i++) {
+    const name = canonicalLegs[i];
+    const isFinish = i === canonicalLegs.length - 1;
     let segment = await prisma.segment.findFirst({
       where: { eventId: event.id, name },
     });
-    const isFinish = name.toLowerCase() === "finish";
     if (segment) {
       segment = await prisma.segment.update({
         where: { id: segment.id },
@@ -298,12 +520,12 @@ async function main() {
   console.log(`Segments: ${Object.keys(segmentMap).join(", ")}`);
 
   // ── Remove stale segments ─────────────────────────────────────────────────
-  // If a segment's name changed between scraper runs (e.g. "Bike Finish" →
-  // "Bike"), the old segment would otherwise persist as an orphan.  Delete
-  // any segment for this event whose name is NOT in the current legs list,
+  // If a segment's name changed between scraper runs (e.g. "FINISH" → "Run"),
+  // the old segment would otherwise persist as an orphan. Delete any segment
+  // for this event whose name is NOT in the current canonical legs list,
   // cascading through AthleteSegment first (no FK cascade on the schema).
   const staleSegments = await prisma.segment.findMany({
-    where: { eventId: event.id, name: { notIn: legs } },
+    where: { eventId: event.id, name: { notIn: canonicalLegs } },
     select: { id: true, name: true },
   });
   if (staleSegments.length > 0) {
@@ -315,15 +537,14 @@ async function main() {
   }
 
   // ── Upsert Athletes + AthleteSegments ─────────────────────────────────────
-  // Process athletes in parallel using a worker pool to avoid the ~1M sequential
-  // DB round trips that make large events (Chicago: 55k × 19 segments) very slow.
-  // Each worker pulls from a shared queue, upserts the athlete, then upserts all
-  // of its segments in a single Prisma transaction — reducing latency overhead.
-  const CONCURRENCY = 20;
-  const queue = rows.filter((r) => rowToObj(headers, r)["Bib"]);
-  const total = queue.length;
-  let completed = 0;
   const ingestStart = Date.now();
+
+  // Pre-fetch existing bibs for this event so we can report created vs updated
+  const existingBibs = new Set(
+    (await prisma.athlete.findMany({ where: { eventId: event.id }, select: { bib: true } })).map(
+      (a) => a.bib
+    )
+  );
 
   // Collect category totals keyed by "category|name" → total.
   // Multiple athletes share the same category total (e.g. all males have
@@ -331,100 +552,109 @@ async function main() {
   // them after the athlete loop.
   const categoryTotalMap = new Map<string, { category: string; name: string; total: number }>();
 
-  async function ingestWorker() {
-    while (queue.length > 0) {
-      const row = queue.shift();
-      if (!row) break;
-      const obj = rowToObj(headers, row);
+  const parsed: AthleteEntry[] = [];
+  for (const row of rows) {
+    const obj = rowToObj(headers, row);
+    if (!isValidBib(obj["Bib"])) continue;
 
-      const athleteData = {
-        name: (obj["Name"] ?? "").trim(),
-        gender: (obj["Gender"] ?? "").trim(),
-        division: (obj["Division"] ?? "").trim(),
-        country: (obj["Country"] ?? "").trim(),
-        city: (obj["City"] ?? "").trim() || null,
-        team: (obj["Team"] ?? "").trim() || null,
-        status: toAthleteStatus(obj["Status"]),
-        finishTime: (obj["Overall Finish Time"] || obj["Finish Time"] || "").trim() || null,
-        waveTime: (obj["Wave Finish Time"] ?? "").trim() || null,
-        overallRank: toInt(obj["Overall Rank"]),
-        genderRank: toInt(obj["Gender Rank"]),
-        divisionRank: toInt(obj["Division Rank"]),
-      };
+    const athleteName = (obj["Name"] ?? "").trim();
 
-      // Accumulate category totals — use the athlete's own gender/division as the name
-      const overallTotal = toInt(obj["Overall Category Total"]);
-      const genderTotal = toInt(obj["Gender Category Total"]);
-      const divisionTotal = toInt(obj["Division Category Total"]);
-      if (overallTotal != null) {
-        categoryTotalMap.set("overall|Overall", {
-          category: "overall",
-          name: "Overall",
-          total: overallTotal,
-        });
-      }
-      if (genderTotal != null && athleteData.gender) {
-        const key = `gender|${athleteData.gender}`;
-        if (!categoryTotalMap.has(key)) {
-          categoryTotalMap.set(key, {
-            category: "gender",
-            name: athleteData.gender,
-            total: genderTotal,
-          });
-        }
-      }
-      if (divisionTotal != null && athleteData.division) {
-        const key = `division|${athleteData.division}`;
-        if (!categoryTotalMap.has(key)) {
-          categoryTotalMap.set(key, {
-            category: "division",
-            name: athleteData.division,
-            total: divisionTotal,
-          });
-        }
-      }
+    // Sum timeSeconds for all legs to get a numeric finish time.
+    // We use rawLegs (CSV column names) since the CSV uses original names.
+    // All legs — including the final run/finish leg — are part of the race clock.
+    const legTimes = rawLegs.map((l) => toFloat(obj[`${l} Time`]));
+    const finishSeconds = legTimes.every((t) => t !== null)
+      ? Math.round(legTimes.reduce((sum, t) => sum! + t!, 0)!)
+      : null;
 
-      // Upsert athlete + all its segments in one transaction to cut round trips
-      await prisma.$transaction(async (tx) => {
-        const athlete = await tx.athlete.upsert({
-          where: { eventId_bib: { eventId: event.id, bib: obj["Bib"] } },
-          update: athleteData,
-          create: { eventId: event.id, bib: obj["Bib"], ...athleteData },
-        });
+    const athleteData = {
+      bib: obj["Bib"],
+      name: athleteName,
+      normalizedName: normalizeName(athleteName),
+      gender: toGender(obj["Gender"]),
+      division: (obj["Division"] ?? "").trim(),
+      country: normalizeCountry(obj["Country"]),
+      city: (obj["City"] ?? "").trim() || null,
+      team: (obj["Team"] ?? "").trim() || null,
+      status: toAthleteStatus(obj["Status"]),
+      finishTime: toTimeString(obj["Overall Finish Time"] || obj["Finish Time"]),
+      finishSeconds,
+      waveTime: toTimeString(obj["Wave Finish Time"]),
+      overallRank: toInt(obj["Overall Rank"]),
+      genderRank: toInt(obj["Gender Rank"]),
+      divisionRank: toInt(obj["Division Rank"]),
+    };
 
-        for (const leg of legs) {
-          const segmentId = segmentMap[leg];
-          const segData = {
-            timeSeconds: toFloat(obj[`${leg} Time`]),
-            epochTime: toFloat(obj[`${leg} EpochTime`]),
-            gained: toInt(obj[`${leg} Gained`]),
-            lost: toInt(obj[`${leg} Lost`]),
-            net: toInt(obj[`${leg} Net`]),
-          };
-          await tx.athleteSegment.upsert({
-            where: { athleteId_segmentId: { athleteId: athlete.id, segmentId } },
-            update: segData,
-            create: { athleteId: athlete.id, segmentId, ...segData },
-          });
-        }
+    // Accumulate category totals — use the athlete's own gender/division as the name
+    const overallTotal = toInt(obj["Overall Category Total"]);
+    const genderTotal = toInt(obj["Gender Category Total"]);
+    const divisionTotal = toInt(obj["Division Category Total"]);
+    if (overallTotal != null) {
+      categoryTotalMap.set("overall|Overall", {
+        category: "overall",
+        name: "Overall",
+        total: overallTotal,
       });
-
-      completed++;
-      if (completed % 500 === 0 || completed === total) {
-        const elapsed = ((Date.now() - ingestStart) / 1000).toFixed(0);
-        const pct = Math.round((completed / total) * 100);
-        const rate = (completed / ((Date.now() - ingestStart) / 1000)).toFixed(0);
-        process.stdout.write(
-          `  ${completed}/${total} (${pct}%)  ${rate} athletes/s  ${elapsed}s elapsed\r`
-        );
+    }
+    if (genderTotal != null && athleteData.gender) {
+      const key = `gender|${athleteData.gender}`;
+      if (!categoryTotalMap.has(key)) {
+        categoryTotalMap.set(key, {
+          category: "gender",
+          name: athleteData.gender,
+          total: genderTotal,
+        });
       }
     }
+    if (divisionTotal != null && athleteData.division) {
+      const key = `division|${athleteData.division}`;
+      if (!categoryTotalMap.has(key)) {
+        categoryTotalMap.set(key, {
+          category: "division",
+          name: athleteData.division,
+          total: divisionTotal,
+        });
+      }
+    }
+
+    // Looping over segmentMap rather than the leg list gives one row per
+    // segment even when two CSV legs map to the same segment name.
+    const segments = Object.entries(segmentMap).map(([canonical, segmentId]) => {
+      // Use the raw (CSV) leg name for column lookups; canonical name for DB keys.
+      const rawLeg = rawForCanonical[canonical];
+      return {
+        segmentId,
+        timeSeconds: toFloat(obj[`${rawLeg} Time`]),
+        epochTime: toFloat(obj[`${rawLeg} EpochTime`]),
+        gained: toInt(obj[`${rawLeg} Gained`]),
+        lost: toInt(obj[`${rawLeg} Lost`]),
+        net: toInt(obj[`${rawLeg} Net`]),
+      };
+    });
+    parsed.push({ athlete: athleteData, segments });
   }
 
-  await Promise.all(Array.from({ length: CONCURRENCY }, ingestWorker));
+  const entries = dedupeByBib(parsed);
+  if (entries.length < parsed.length) {
+    console.warn(
+      `  ⚠ ${parsed.length - entries.length} row(s) repeat an earlier bib — keeping the last row for each`
+    );
+  }
 
+  let completed = 0;
+  for (const batch of chunk(entries, BATCH_SIZE)) {
+    await upsertAthletes(prisma, event.id, batch);
+    completed += batch.length;
+    const elapsed = (Date.now() - ingestStart) / 1000;
+    const pct = Math.round((completed / entries.length) * 100);
+    process.stdout.write(
+      `  ${completed}/${entries.length} (${pct}%)  ${(completed / elapsed).toFixed(0)} athletes/s  ${elapsed.toFixed(0)}s elapsed\r`
+    );
+  }
+
+  const updated = entries.filter((e) => existingBibs.has(e.athlete.bib)).length;
   console.log(
-    `\nDone. ${completed} athletes ingested in ${((Date.now() - ingestStart) / 1000).toFixed(1)}s.\n`
+    `\nDone. ${completed} athletes in ${((Date.now() - ingestStart) / 1000).toFixed(1)}s — ${completed - updated} created, ${updated} updated.\n`
   );
 
   // ── Upsert CategoryResults ─────────────────────────────────────────────────
@@ -439,6 +669,19 @@ async function main() {
     }
     console.log("Category results done.\n");
   }
+
+  // ── Update Event counts ───────────────────────────────────────────────────
+  // Derive finisherCount and totalCount from the ingested athlete rows so the
+  // event card can show "X finishers" without a COUNT query on every render.
+  const [finisherCount, totalCount] = await Promise.all([
+    prisma.athlete.count({ where: { eventId: event.id, status: "FIN" } }),
+    prisma.athlete.count({ where: { eventId: event.id } }),
+  ]);
+  await prisma.event.update({
+    where: { id: event.id },
+    data: { finisherCount, totalCount },
+  });
+  console.log(`Event counts: ${finisherCount} finishers / ${totalCount} total.\n`);
 
   await prisma.$disconnect();
 }

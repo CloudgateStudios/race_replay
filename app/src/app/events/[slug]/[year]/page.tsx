@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-
-export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
+import { Gender } from "@/generated/prisma/client";
+import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -16,35 +16,37 @@ import {
 import { EventFilters } from "./filters";
 import { EventFunnel } from "./funnel";
 import { SortHeader } from "./sort-header";
+import { getEvent, getEventSummary } from "@/lib/events";
+import { clearMissingPasses, netColor, netLabel, overallNet } from "@/lib/formatting";
+import { BASE_URL } from "@/lib/site";
+import { first, positiveInt } from "@/lib/search-params";
 
 const PAGE_SIZE = 50;
 
 interface Props {
   params: Promise<{ slug: string; year: string }>;
-  searchParams: Promise<Record<string, string>>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-const SORTABLE_COLUMNS: Record<string, object> = {
-  rank: { overallRank: "asc" as const },
-  name: { name: "asc" as const },
-  bib: { bib: "asc" as const },
-  finish: { finishTime: "asc" as const },
+// nullable columns sort with nulls last in both directions so DNFs/DNSs
+// (null rank/finish) never lead the table.
+const SORTABLE_COLUMNS: Record<string, { key: string; nullable: boolean }> = {
+  rank: { key: "overallRank", nullable: true },
+  name: { key: "name", nullable: false },
+  bib: { key: "bib", nullable: false },
+  // finishTime is a display string ("9:59:59"), which sorts lexicographically —
+  // sort on the numeric finishSeconds column instead.
+  finish: { key: "finishSeconds", nullable: true },
 };
 
 export async function generateMetadata({ params }: Props) {
   const { slug, year } = await params;
-  const race = await prisma.race.findUnique({ where: { slug } });
-  if (!race) return { title: "Not Found" };
-  const event = await prisma.event.findUnique({
-    where: { raceId_year: { raceId: race.id, year: parseInt(year, 10) } },
-  });
-  const totalAthletes = event ? await prisma.athlete.count({ where: { eventId: event.id } }) : 0;
-  const finisherCount = event
-    ? await prisma.athlete.count({ where: { eventId: event.id, status: "FIN" } })
-    : 0;
+  const event = await getEvent(slug, parseInt(year, 10));
+  if (!event) return { title: "Not Found" };
+  const { totalAthletes, finisherCount } = await getEventSummary(event);
   const finishPct = totalAthletes > 0 ? ((finisherCount / totalAthletes) * 100).toFixed(1) : "0";
-  const title = `${race.name} ${year}`;
-  const description = `${race.name} ${year} results — ${totalAthletes.toLocaleString()} athletes, ${finisherCount.toLocaleString()} finishers (${finishPct}%). See leg-by-leg passing data on Race Replay.`;
+  const title = `${event.race.name} ${year}`;
+  const description = `${event.race.name} ${year} results — ${totalAthletes.toLocaleString()} athletes, ${finisherCount.toLocaleString()} finishers (${finishPct}%). See leg-by-leg passing data on Race Replay.`;
   return {
     title,
     description,
@@ -59,21 +61,20 @@ export default async function EventPage({ params, searchParams }: Props) {
   const year = parseInt(yearStr, 10);
   if (isNaN(year)) notFound();
 
-  const q = sp.q?.trim() ?? "";
-  const gender = sp.gender ?? "";
-  const division = sp.division ?? "";
-  const sort = sp.sort ?? "rank";
-  const dir = (sp.dir ?? "asc") as "asc" | "desc";
-  const page = Math.max(1, parseInt(sp.page ?? "1", 10));
+  const q = first(sp.q)?.trim() ?? "";
+  const genderParam = first(sp.gender) ?? "";
+  const gender = (Object.values(Gender) as string[]).includes(genderParam)
+    ? (genderParam as Gender)
+    : null;
+  const division = first(sp.division) ?? "";
+  const sort = first(sp.sort) ?? "rank";
+  const dir: "asc" | "desc" = first(sp.dir) === "desc" ? "desc" : "asc";
+  const page = positiveInt(sp.page, 1);
 
-  const race = await prisma.race.findUnique({ where: { slug } });
-  if (!race) notFound();
-
-  const event = await prisma.event.findUnique({
-    where: { raceId_year: { raceId: race.id, year } },
-    include: { segments: { orderBy: { displayOrder: "asc" } } },
-  });
+  const event = await getEvent(slug, year);
   if (!event) notFound();
+
+  const race = event.race;
 
   // Build where clause
   const where = {
@@ -84,82 +85,68 @@ export default async function EventPage({ params, searchParams }: Props) {
         { bib: { contains: q, mode: "insensitive" as const } },
       ],
     }),
-    ...(gender && { gender }),
+    ...(gender !== null && { gender }),
     ...(division && { division }),
   };
 
   // Determine sort order
-  const orderBy = SORTABLE_COLUMNS[sort] ?? { overallRank: "asc" as const };
-  const orderByWithDir = Object.fromEntries(Object.entries(orderBy).map(([k]) => [k, dir]));
+  const sortCol = SORTABLE_COLUMNS[sort] ?? SORTABLE_COLUMNS.rank;
+  // Ties, including everyone without a rank, fall back to finish time and then
+  // id. Without a unique last key, athletes could repeat or go missing between
+  // pages.
+  const orderBy = [
+    { [sortCol.key]: sortCol.nullable ? { sort: dir, nulls: "last" as const } : dir },
+    ...(sortCol.key === "finishSeconds"
+      ? []
+      : [{ finishSeconds: { sort: "asc" as const, nulls: "last" as const } }]),
+    { id: "asc" as const },
+  ];
 
-  // Per-segment athlete counts (non-null timeSeconds = athlete reached that gate)
-  const segmentCounts = await Promise.all(
-    event.segments.map((seg) =>
-      prisma.athleteSegment
-        .count({ where: { segmentId: seg.id, timeSeconds: { not: null } } })
-        .then((count) => ({ segmentId: seg.id, name: seg.name, isFinish: seg.isFinish, count }))
-    )
-  );
-
-  const totalAthletes = await prisma.athlete.count({ where: { eventId: event.id } });
-  const finisherCount = await prisma.athlete.count({
-    where: { eventId: event.id, status: "FIN" },
-  });
-
-  // Only show the Division column if at least one athlete has a non-blank division.
-  // Check against empty string and whitespace-only values so trimming in the
-  // ingest script doesn't leave phantom filter categories.
-  const hasDivisions = await prisma.athlete
-    .count({
-      where: {
-        eventId: event.id,
-        division: { not: "" },
-        AND: { division: { not: { equals: " " } } },
-      },
-    })
-    .then((n) => n > 0);
-
-  const [total, athletes, genders, divisions] = await Promise.all([
+  const [summary, total, athletes] = await Promise.all([
+    getEventSummary(event),
     prisma.athlete.count({ where }),
     prisma.athlete.findMany({
       where,
-      orderBy: orderByWithDir,
+      orderBy,
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      include: {
+      select: {
+        id: true,
+        bib: true,
+        name: true,
+        division: true,
+        status: true,
+        finishTime: true,
+        overallRank: true,
         segments: {
-          include: { segment: true },
           orderBy: { segment: { displayOrder: "asc" } },
+          select: { segmentId: true, timeSeconds: true, gained: true, lost: true, net: true },
         },
       },
     }),
-    prisma.athlete
-      .findMany({
-        where: { eventId: event.id },
-        distinct: ["gender"],
-        select: { gender: true },
-        orderBy: { gender: "asc" },
-      })
-      .then((r) => r.map((a) => a.gender).filter(Boolean)),
-    prisma.athlete
-      .findMany({
-        where: { eventId: event.id },
-        distinct: ["division"],
-        select: { division: true },
-        orderBy: { division: "asc" },
-      })
-      .then((r) => r.map((a) => a.division).filter(Boolean)),
   ]);
+  const { totalAthletes, startedCount, finisherCount, genders, divisions } = summary;
+  const segmentCounts = event.segments.map((seg) => ({
+    segmentId: seg.id,
+    name: seg.name,
+    isFinish: seg.isFinish,
+    count: summary.segmentCounts.find((c) => c.segmentId === seg.id)?.count ?? 0,
+  }));
 
+  const hasDivisions = divisions.some((d) => d.trim() !== "");
   const totalPages = Math.ceil(total / PAGE_SIZE);
+  const hasFilters = q !== "" || gender !== null || division !== "";
 
   function pageUrl(p: number) {
-    const params = new URLSearchParams(sp);
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(sp)) {
+      const v = first(value);
+      if (v != null) params.set(key, v);
+    }
     params.set("page", String(p));
     return `?${params.toString()}`;
   }
 
-  const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://racereplay.app";
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "SportsEvent",
@@ -174,24 +161,11 @@ export default async function EventPage({ params, searchParams }: Props) {
     <div>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        // JSON.stringify does not escape "<", so a value containing "</script>"
+        // would break out of this block — escape it for any data source.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
-      {/* Breadcrumb */}
-      <div className="mb-1">
-        <Link
-          href="/races"
-          className="text-muted-foreground hover:text-primary text-sm transition-colors"
-        >
-          All races
-        </Link>
-        <span className="text-muted-foreground mx-1 text-sm">›</span>
-        <Link
-          href={`/events/${slug}`}
-          className="text-muted-foreground hover:text-primary text-sm transition-colors"
-        >
-          {race.name}
-        </Link>
-      </div>
+      <Breadcrumbs items={[{ label: race.name, href: `/events/${slug}` }]} />
 
       <h1 className="mb-1 text-3xl font-bold tracking-tight">
         {race.name} <span className="text-muted-foreground font-normal">{year}</span>
@@ -204,7 +178,7 @@ export default async function EventPage({ params, searchParams }: Props) {
 
       {/* Athlete funnel */}
       <EventFunnel
-        totalAthletes={totalAthletes}
+        startedCount={startedCount}
         finisherCount={finisherCount}
         segmentCounts={segmentCounts}
       />
@@ -213,19 +187,48 @@ export default async function EventPage({ params, searchParams }: Props) {
         <EventFilters genders={genders} divisions={divisions} />
       </Suspense>
 
-      {/* Results count */}
-      <p className="text-muted-foreground mb-3 text-sm">
-        {total.toLocaleString()} result{total !== 1 ? "s" : ""}
-        {page > 1 ? ` — page ${page} of ${totalPages}` : ""}
-      </p>
+      {/* Results count + "Find me" CTA when exactly one match */}
+      <div className="mb-3 flex items-center justify-between gap-4">
+        <p className="text-muted-foreground text-sm">
+          {total.toLocaleString()} result{total !== 1 ? "s" : ""}
+          {page > 1 ? ` — page ${page} of ${totalPages}` : ""}
+        </p>
+        {q && total === 1 && athletes[0] && (
+          <Link
+            href={`/events/${slug}/${year}/${athletes[0].bib}`}
+            className="bg-primary/10 text-primary-text hover:bg-primary/20 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium transition-colors"
+          >
+            View {athletes[0].name} →
+          </Link>
+        )}
+      </div>
 
-      {/* Table: on mobile shows Rank, Name (+ status badge inline), Overall Net only.
+      {athletes.length === 0 ? (
+        <div className="rounded-md border px-4 py-12 text-center text-sm">
+          <p className="font-medium">No athletes found</p>
+          <p className="text-muted-foreground mt-1">
+            {hasFilters ? (
+              <>
+                Try a different name or bib, or{" "}
+                {/* A full page load, so the search box is cleared too. */}
+                <a
+                  href={`/events/${slug}/${year}`}
+                  className="text-primary-text font-medium underline underline-offset-4"
+                >
+                  clear the search and filters
+                </a>
+                .
+              </>
+            ) : (
+              "There are no athletes on this page."
+            )}
+          </p>
+        </div>
+      ) : (
+        /* Table: on mobile shows Rank, Name (+ status badge inline), Overall Net only.
           Secondary columns (Bib, Division, Status, Finish, per-segment nets) are
-          hidden on small screens and revealed at sm breakpoint.
-          A right-edge fade hints at horizontal scroll on mobile. */}
-      <div className="relative">
-        {/* Fade hint for horizontal overflow on mobile */}
-        <div className="from-background pointer-events-none absolute top-0 right-0 bottom-0 z-10 w-8 bg-gradient-to-l to-transparent sm:hidden" />
+          hidden on small screens and revealed at sm breakpoint, except the
+          finish time, which moves under the name. */
         <div className="overflow-x-auto rounded-md border">
           <Table className="table-fixed sm:table-auto">
             <TableHeader>
@@ -254,7 +257,8 @@ export default async function EventPage({ params, searchParams }: Props) {
             </TableHeader>
             <TableBody>
               {athletes.map((athlete) => {
-                const overallNet = athlete.segments.reduce((sum, s) => sum + (s.net ?? 0), 0);
+                const legs = clearMissingPasses(athlete.segments);
+                const net = overallNet(athlete.status, legs);
                 return (
                   <TableRow key={athlete.id} className="hover:bg-muted/50">
                     <TableCell className="tabular-nums">{athlete.overallRank ?? "—"}</TableCell>
@@ -274,6 +278,11 @@ export default async function EventPage({ params, searchParams }: Props) {
                           {athlete.status}
                         </Badge>
                       )}
+                      {athlete.finishTime && (
+                        <div className="text-muted-foreground font-mono text-xs tabular-nums sm:hidden">
+                          {athlete.finishTime}
+                        </div>
+                      )}
                     </TableCell>
                     {hasDivisions && (
                       <TableCell className="text-muted-foreground hidden text-sm sm:table-cell">
@@ -289,20 +298,18 @@ export default async function EventPage({ params, searchParams }: Props) {
                       {athlete.finishTime ?? "—"}
                     </TableCell>
                     {event.segments.map((seg) => {
-                      const s = athlete.segments.find((as) => as.segmentId === seg.id);
+                      const net = legs.find((s) => s.segmentId === seg.id)?.net ?? null;
                       return (
                         <TableCell
                           key={`${athlete.id}-${seg.id}-net`}
-                          className={`hidden text-center font-medium tabular-nums sm:table-cell ${(s?.net ?? 0) > 0 ? "text-green-600" : (s?.net ?? 0) < 0 ? "text-red-500" : ""}`}
+                          className={`hidden text-center font-medium tabular-nums sm:table-cell ${netColor(net)}`}
                         >
-                          {s?.net != null ? (s.net > 0 ? `+${s.net}` : s.net) : "—"}
+                          {netLabel(net)}
                         </TableCell>
                       );
                     })}
-                    <TableCell
-                      className={`text-center font-bold tabular-nums ${overallNet > 0 ? "text-green-600" : overallNet < 0 ? "text-red-500" : ""}`}
-                    >
-                      {overallNet > 0 ? `+${overallNet}` : overallNet}
+                    <TableCell className={`text-center font-bold tabular-nums ${netColor(net)}`}>
+                      {netLabel(net)}
                     </TableCell>
                   </TableRow>
                 );
@@ -310,7 +317,7 @@ export default async function EventPage({ params, searchParams }: Props) {
             </TableBody>
           </Table>
         </div>
-      </div>
+      )}
 
       {/* Pagination */}
       {totalPages > 1 && (

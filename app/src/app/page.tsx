@@ -1,22 +1,19 @@
 import Link from "next/link";
 import { ArrowRight, TrendingUp } from "lucide-react";
+import { formatDate } from "@/lib/formatting";
 import { prisma } from "@/lib/prisma";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { RaceTypeIcon } from "@/components/race-type-icon";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 3600;
 
 export default async function HomePage() {
   // Latest 3 events by date across all races
   const latestEvents = await prisma.event.findMany({
     take: 3,
     orderBy: { date: "desc" },
-    include: {
-      race: true,
-      segments: { orderBy: { displayOrder: "asc" }, select: { name: true } },
-      _count: { select: { athletes: true } },
-    },
+    include: { race: true },
   });
 
   return (
@@ -28,14 +25,14 @@ export default async function HomePage() {
         inner padding keeps the text aligned with the rest of the page.
       */}
       <section className="relative -mx-[clamp(1.5rem,5vw,5rem)] mb-20 px-[clamp(1.5rem,5vw,5rem)] pt-12 pb-16">
-        {/* Full-width gradient wash */}
+        {/* Full-width gradient wash — uses fixed positioning to escape max-w container */}
         <div
           aria-hidden
-          className="from-primary/10 pointer-events-none absolute inset-x-0 top-0 h-80 bg-gradient-to-b to-transparent"
+          className="from-primary/10 pointer-events-none fixed inset-x-0 top-0 h-80 bg-gradient-to-b to-transparent"
         />
 
         <div className="relative max-w-3xl">
-          <div className="bg-primary/10 text-primary mb-6 inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium">
+          <div className="bg-primary/10 text-primary-text mb-6 inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium">
             <TrendingUp className="h-3.5 w-3.5" />
             Leg-by-leg physical passing data
           </div>
@@ -43,7 +40,7 @@ export default async function HomePage() {
           <h1 className="mb-5 text-6xl font-black tracking-tight uppercase sm:text-7xl lg:text-8xl">
             See every pass,
             <br />
-            <span className="text-primary">know your race.</span>
+            <span className="text-primary-display">know your race.</span>
           </h1>
 
           <p className="text-muted-foreground mb-8 max-w-xl text-lg leading-relaxed">
@@ -83,7 +80,7 @@ export default async function HomePage() {
             },
           ].map(({ step, title, body }) => (
             <div key={step} className="bg-card rounded-xl border p-6 shadow-sm">
-              <div className="text-primary mb-3 font-mono text-sm font-bold">{step}</div>
+              <div className="text-primary-text mb-3 font-mono text-sm font-bold">{step}</div>
               <h3 className="mb-2 font-semibold">{title}</h3>
               <p className="text-muted-foreground text-sm leading-relaxed">{body}</p>
             </div>
@@ -98,7 +95,7 @@ export default async function HomePage() {
             <h2 className="text-2xl font-bold tracking-tight">Latest races</h2>
             <Link
               href="/races"
-              className="text-primary hover:text-primary/80 flex items-center gap-1 text-sm font-medium transition-colors"
+              className="text-primary-text hover:text-primary-text/80 flex items-center gap-1 text-sm font-medium transition-colors"
             >
               View all
               <ArrowRight className="h-3.5 w-3.5" />
@@ -115,29 +112,17 @@ export default async function HomePage() {
                 <div className="mb-3 flex items-start gap-3">
                   <RaceTypeIcon type={event.type} />
                   <div className="min-w-0">
-                    <h3 className="group-hover:text-primary truncate leading-snug font-semibold transition-colors">
+                    <h3 className="group-hover:text-primary-text truncate leading-snug font-semibold transition-colors">
                       {event.race.name}
                     </h3>
-                    <p className="text-muted-foreground text-sm">
-                      {new Date(event.date).toLocaleDateString("en-US", {
-                        month: "long",
-                        day: "numeric",
-                        year: "numeric",
-                        timeZone: "UTC",
-                      })}
-                    </p>
+                    <p className="text-muted-foreground text-sm">{formatDate(event.date)}</p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   <Badge variant="secondary">
-                    {event._count.athletes.toLocaleString()} athletes
+                    {(event.totalCount ?? 0).toLocaleString()} athletes
                   </Badge>
-                  {event.segments.length > 0 && (
-                    <Badge variant="outline" className="text-muted-foreground">
-                      {event.segments.map((s) => s.name).join(" · ")}
-                    </Badge>
-                  )}
                 </div>
               </Link>
             ))}

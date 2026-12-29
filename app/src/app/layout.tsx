@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { Barlow, Barlow_Condensed, Geist_Mono } from "next/font/google";
 import Link from "next/link";
-import Script from "next/script";
 
 import pkg from "../../package.json";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { BASE_URL } from "@/lib/site";
 import "./globals.css";
 
 const barlow = Barlow({
@@ -24,8 +24,6 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://racereplay.app";
-
 export const metadata: Metadata = {
   title: {
     default: "Race Replay — See every pass, know your race",
@@ -44,6 +42,11 @@ export const metadata: Metadata = {
   },
 };
 
+// Runs while the HTML is still being parsed, so the page never paints in the
+// wrong theme. It has to be inline: next/script loads a file only after the
+// first paint. The try/catch covers browsers that block storage.
+const THEME_INIT = `(function(){var s=null;try{s=localStorage.getItem("theme")}catch(e){}if(s==="dark"||(!s&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")})()`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -52,18 +55,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      // The script below may add "dark" before React hydrates.
+      suppressHydrationWarning
       className={`${barlow.variable} ${barlowCondensed.variable} ${geistMono.variable} h-full antialiased`}
     >
-      {/* Apply theme class before first paint to avoid flash of wrong theme */}
-      <Script id="theme-init" strategy="beforeInteractive">{`
-        (function () {
-          var stored = localStorage.getItem('theme');
-          var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-          if (stored === 'dark' || (!stored && prefersDark)) {
-            document.documentElement.classList.add('dark');
-          }
-        })();
-      `}</Script>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
+      </head>
       <body className="bg-background text-foreground flex min-h-full flex-col">
         {/* ── Header ──────────────────────────────────────────────────────── */}
         <header className="bg-card/80 sticky top-0 z-10 border-b backdrop-blur-sm">
@@ -71,7 +69,7 @@ export default function RootLayout({
             {/* Logo */}
             <Link
               href="/"
-              className="hover:text-primary flex items-center gap-1.5 transition-colors"
+              className="hover:text-primary-text flex items-center gap-1.5 transition-colors"
               style={{ fontFamily: "var(--font-barlow-condensed), sans-serif" }}
             >
               <svg
@@ -85,16 +83,24 @@ export default function RootLayout({
                 <polygon points="26,14 20,24 8,24 2,14 8,4 20,4" fill="#f97316" />
                 <polygon points="11,9 11,19 20,14" fill="white" />
               </svg>
-              <span className="text-lg font-black tracking-wide uppercase">Race Replay</span>
+              <span className="text-lg font-black tracking-wide whitespace-nowrap uppercase">
+                Race Replay
+              </span>
             </Link>
 
             {/* Nav */}
-            <nav className="flex items-center gap-6">
+            <nav className="flex items-center gap-4 whitespace-nowrap sm:gap-6">
               <Link
                 href="/races"
                 className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
               >
                 Races
+              </Link>
+              <Link
+                href="/request-race"
+                className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
+              >
+                Request<span className="hidden sm:inline"> a Race</span>
               </Link>
               <Link
                 href="/about"

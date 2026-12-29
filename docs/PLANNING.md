@@ -60,29 +60,17 @@ enough to identify a person: different athletes share names. There's no canonica
 - Deduplication when the same athlete appears with slightly different spellings
 - Future features like athlete-claimed profiles or opt-out
 
-**Proposed new model:**
+**Schema:** done. See `AthleteProfile` and `Athlete.profileId` in
+[`schema.prisma`](../app/prisma/schema.prisma). The name index is deliberately not
+unique, because different people share names. When filling it in:
 
-```prisma
-model AthleteProfile {
-  id             Int       @id @default(autoincrement())
-  normalizedName String
-  displayName    String    // canonical spelling, updated to latest ingest
-  gender         Gender    // Unknown until a result supplies one
-  country        String    // from the latest result that has one
-  appearances    Athlete[]
-  createdAt      DateTime  @default(now())
+- `displayName` is the spelling from the latest result.
+- `gender` is `Unknown` until a result supplies one.
+- `country` comes from the latest result that has one, and is otherwise blank.
 
-  @@index([normalizedName])
-}
-```
+**Steps:**
 
-The index is deliberately not unique, because different people share names.
-
-Add `profileId Int?` → `AthleteProfile` FK on `Athlete`.
-
-**Migration strategy:**
-
-1. Add `AthleteProfile` table and nullable `profileId` on `Athlete` — zero downtime.
+1. ~~Add the `AthleteProfile` table and nullable `profileId` on `Athlete`.~~ Done.
 2. Backfill: group existing `Athlete` rows using the matching rules below, create
    one `AthleteProfile` per group, and write `profileId` back to each row.
 3. Update ingest to apply the same rules and set `profileId` on each new athlete row.

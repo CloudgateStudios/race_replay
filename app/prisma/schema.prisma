@@ -68,8 +68,26 @@ model Athlete {
   genderRank     Int?
   divisionRank   Int?
   segments       AthleteSegment[]
+  // Null until linked, and stays null when it isn't clear who the result belongs to.
+  profile        AthleteProfile?  @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  profileId      Int?
 
   @@unique([eventId, bib])
+  @@index([normalizedName])
+  @@index([profileId])
+}
+
+/// One person, linking their results across races. Different people can share a
+/// name, so normalizedName is deliberately not unique.
+model AthleteProfile {
+  id             Int       @id @default(autoincrement())
+  normalizedName String
+  displayName    String
+  gender         Gender
+  country        String
+  createdAt      DateTime  @default(now())
+  appearances    Athlete[]
+
   @@index([normalizedName])
 }
 

@@ -7,16 +7,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { sameAthleteWhere } from "@/lib/athlete-match";
 import type { AthleteWithSegments } from "@/lib/events";
 import { formatSeconds, netColor, netLabel, overallNet, rankLabel } from "@/lib/formatting";
 import { prisma } from "@/lib/prisma";
 
-/** Finds the same athlete, matched by normalized name, in other years of a race. */
+/** Finds the same athlete in other years of a race. */
 export async function getRaceHistory(athlete: AthleteWithSegments, raceId: number, year: number) {
-  if (!athlete.normalizedName) return [];
+  const sameAthlete = sameAthleteWhere(athlete);
+  if (!sameAthlete) return [];
   return prisma.athlete.findMany({
     where: {
-      normalizedName: athlete.normalizedName,
+      ...sameAthlete,
       event: { raceId, year: { not: year } },
     },
     select: {

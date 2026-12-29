@@ -67,17 +67,16 @@ model AthleteProfile {
   id             Int       @id @default(autoincrement())
   normalizedName String
   displayName    String    // canonical spelling, updated to latest ingest
-  gender         Gender
-  country        String    // never blank, see the matching rules
+  gender         Gender    // Unknown until a result supplies one
+  country        String    // from the latest result that has one
   appearances    Athlete[]
   createdAt      DateTime  @default(now())
 
-  @@index([normalizedName, gender, country])
+  @@index([normalizedName])
 }
 ```
 
-The index is deliberately not unique. `normalizedName` alone would merge
-different people, and even name + gender + country can be shared by two athletes.
+The index is deliberately not unique, because different people share names.
 
 Add `profileId Int?` → `AthleteProfile` FK on `Athlete`.
 
@@ -88,35 +87,35 @@ Add `profileId Int?` → `AthleteProfile` FK on `Athlete`.
    one `AthleteProfile` per group, and write `profileId` back to each row.
 3. Update ingest to apply the same rules and set `profileId` on each new athlete row.
 
-**Matching rules (proposed):**
+**Matching rules:**
 
-Match on `normalizedName` + `gender` + `country`. When unsure, leave `profileId`
-null: a missing link is better than showing someone another person's results.
+Match on `normalizedName` plus an age group that allows for the same birth year.
+Race history already does this within one race; extend
+[`athlete-match.ts`](../app/src/lib/athlete-match.ts) to work across races.
+When unsure, leave `profileId` null: a missing link is better than showing
+someone another person's results.
 
 | Case | Rule |
 |------|------|
-| Same name, different country or gender | Separate profiles |
-| Blank country | Link only if exactly one profile has that name and gender; otherwise leave unlinked |
-| `Unknown` gender | Leave unlinked |
-| Division changes between years | Ignore; athletes age up or turn pro |
-| Two rows in one event share a key | Probably two people, or a duplicate entry. Leave unlinked for review |
-| Blank or "anonymous" name | Never create a profile |
+| Age groups can't share a birth year (one year of slack) | Different people |
+| Genders differ | Different people, unless either is `Unknown` |
+| Countries differ, or one is blank | Ignore, except to choose between two candidates |
+| No age group (pro, open) | Link only when nobody else has the name |
+| Two equally good matches in one event | Leave unlinked |
+| Relay teams, blank or anonymous names | Never create a profile |
 
-**Where the rules come from:** research in June 2026 (#67) tested name + gender +
-country on the local data at the time.
+**Where the rules come from:** a December 2026 check of all production data (19
+events, 28,929 results). It replaced the name + gender + country rule from #67.
 
-- It found 456 athletes in two or more years of IM 70.3 Oceanside.
-- "Jose Garcia" split into three countries and "Luis Martinez" into five.
-- One common name still had two rows in the same year, in divisions 15 years
-  apart, so the key alone can't settle every case.
+- Of 53 same-race pairs that only country kept apart, 52 had fitting age groups.
+  People often list a different country from one year to the next.
+- Name + gender + country still joined 37 pairs with conflicting age groups.
+- `myraceresult` and `raceresults360` never supply a country.
 
-**Before building:**
-
-- Retest on current data. The `myraceresult` and `raceresults360` providers were
-  added after the research and always leave country blank, so measure how many
-  rows the blank country rule leaves unlinked.
-- Decide how to correct bad matches, e.g. a small override table that links or
-  unlinks specific rows and survives a re-ingest.
+**Known limit:** two people with the same name and a similar age look like one
+person unless they enter the same event. Decide how to correct bad matches, e.g.
+a small override table that links or unlinks specific rows and survives a
+re-ingest.
 
 **Unlocks:** Item #6 (cross-race profile page), clean URL (`/athletes/[id]`),
 future athlete search.

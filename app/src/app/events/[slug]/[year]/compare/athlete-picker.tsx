@@ -11,6 +11,8 @@ import {
 import { Gender } from "@/generated/prisma/client";
 import { getEventSummary, type EventWithSegments } from "@/lib/events";
 import { prisma } from "@/lib/prisma";
+import { PickerRow } from "./picker-row";
+import { rankLabel } from "@/lib/formatting";
 import { EventFilters } from "../filters";
 
 /** Filterable athlete list for choosing the two bibs to compare. */
@@ -114,25 +116,16 @@ export async function AthletePicker({
               if (nextB) nextParams.set("b", nextB);
               const href = `/events/${slug}/${year}/compare?${nextParams.toString()}`;
 
-              return (
-                <TableRow
-                  key={a.bib}
-                  className={
-                    isA
-                      ? "bg-blue-500/10"
-                      : isB
-                        ? "bg-orange-500/10"
-                        : "hover:bg-muted/50 cursor-pointer"
-                  }
-                >
+              const cells = (
+                <>
                   <TableCell className="text-muted-foreground tabular-nums">
-                    #{a.overallRank?.toLocaleString() ?? "—"}
+                    {rankLabel(a.overallRank) ?? "—"}
                   </TableCell>
                   <TableCell className="font-medium">
-                    <Link href={href} className="hover:text-primary block transition-colors">
+                    <Link href={href} className="hover:text-primary-text block transition-colors">
                       {a.name}
-                      {isA && <span className="ml-2 text-xs font-bold text-blue-500">A</span>}
-                      {isB && <span className="ml-2 text-xs font-bold text-orange-500">B</span>}
+                      {isA && <span className="text-side-a ml-2 text-xs font-bold">A</span>}
+                      {isB && <span className="text-side-b ml-2 text-xs font-bold">B</span>}
                     </Link>
                   </TableCell>
                   <TableCell className="text-muted-foreground">{a.bib}</TableCell>
@@ -150,7 +143,17 @@ export async function AthletePicker({
                       </Link>
                     )}
                   </TableCell>
+                </>
+              );
+
+              return isA || isB ? (
+                <TableRow key={a.bib} className={isA ? "bg-blue-500/10" : "bg-orange-500/10"}>
+                  {cells}
                 </TableRow>
+              ) : (
+                <PickerRow key={a.bib} href={href}>
+                  {cells}
+                </PickerRow>
               );
             })}
           </TableBody>
@@ -173,8 +176,8 @@ function SlotChip({
 }) {
   const colorClass =
     color === "blue"
-      ? "border-blue-500/50 bg-blue-500/10 text-blue-600 dark:text-blue-400"
-      : "border-orange-500/50 bg-orange-500/10 text-orange-600 dark:text-orange-400";
+      ? "border-blue-500/50 bg-blue-500/10 text-side-a"
+      : "border-orange-500/50 bg-orange-500/10 text-side-b";
   return (
     <div className={`rounded-lg border px-4 py-2 text-sm font-medium ${colorClass}`}>
       <span className="font-bold">{label}:</span>{" "}

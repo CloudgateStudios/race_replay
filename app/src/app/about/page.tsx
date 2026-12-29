@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "About — Race Replay",
+  title: "About",
   description: "Why Race Replay was built and who made it.",
 };
 
@@ -85,20 +85,20 @@ export default function AboutPage() {
               <div className="mt-4 space-y-3">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">Swim</span>
-                  <span className="font-medium text-green-500">+42 passed</span>
+                  <span className="text-gain font-medium">+42 passed</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">Bike</span>
-                  <span className="font-medium text-green-500">+118 passed</span>
+                  <span className="text-gain font-medium">+118 passed</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">Run</span>
-                  <span className="font-medium text-green-500">+91 passed</span>
+                  <span className="text-gain font-medium">+91 passed</span>
                 </div>
                 <div className="border-t pt-3">
                   <div className="flex items-center justify-between text-sm font-semibold">
                     <span>Net</span>
-                    <span className="text-green-500">+251</span>
+                    <span className="text-gain">+251</span>
                   </div>
                 </div>
               </div>
@@ -114,11 +114,11 @@ export default function AboutPage() {
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">Bike</span>
-                  <span className="font-medium text-green-500">+204 passed</span>
+                  <span className="text-gain font-medium">+204 passed</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">Run</span>
-                  <span className="font-medium text-red-500">−215 passed</span>
+                  <span className="text-loss font-medium">−215 passed</span>
                 </div>
                 <div className="border-t pt-3">
                   <div className="flex items-center justify-between text-sm font-semibold">
@@ -143,7 +143,7 @@ export default function AboutPage() {
           </p>
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="bg-card rounded-xl border p-6">
-              <div className="text-primary mb-4 text-2xl">📍</div>
+              <div className="text-primary-text mb-4 text-2xl">📍</div>
               <h3 className="mb-2 font-semibold">Pinpoint weaknesses</h3>
               <p className="text-muted-foreground text-sm leading-relaxed">
                 See exactly where an athlete moves through the field and where they lose ground. Not
@@ -151,7 +151,7 @@ export default function AboutPage() {
               </p>
             </div>
             <div className="bg-card rounded-xl border p-6">
-              <div className="text-primary mb-4 text-2xl">👥</div>
+              <div className="text-primary-text mb-4 text-2xl">👥</div>
               <h3 className="mb-2 font-semibold">Compare athletes</h3>
               <p className="text-muted-foreground text-sm leading-relaxed">
                 Coach multiple athletes in the same race? Compare their leg-by-leg patterns side by
@@ -159,7 +159,7 @@ export default function AboutPage() {
               </p>
             </div>
             <div className="bg-card rounded-xl border p-6">
-              <div className="text-primary mb-4 text-2xl">📈</div>
+              <div className="text-primary-text mb-4 text-2xl">📈</div>
               <h3 className="mb-2 font-semibold">Track real progress</h3>
               <p className="text-muted-foreground text-sm leading-relaxed">
                 A slower finish time doesn&apos;t always mean regression. Passing numbers cut
@@ -179,7 +179,7 @@ export default function AboutPage() {
                 href="https://cloudgatestudios.com"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-primary hover:text-primary/80 inline-flex items-center gap-1 font-medium transition-colors"
+                className="text-primary-text hover:text-primary-text/80 inline-flex items-center gap-1 font-medium transition-colors"
               >
                 Cloudgate Studios
               </Link>
@@ -200,7 +200,7 @@ export default function AboutPage() {
             >
               <svg
                 viewBox="0 0 24 24"
-                className="text-primary h-4 w-4"
+                className="text-primary-text h-4 w-4"
                 fill="currentColor"
                 aria-hidden
               >

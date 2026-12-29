@@ -8,7 +8,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { AthleteWithSegments } from "@/lib/events";
-import { formatSeconds, netColor, netLabel, rankLabel, sumNet } from "@/lib/formatting";
+import { formatSeconds, netColor, netLabel, overallNet, rankLabel } from "@/lib/formatting";
 import { prisma } from "@/lib/prisma";
 
 /** Finds the same athlete, matched by normalized name, in other years of a race. */
@@ -21,6 +21,7 @@ export async function getRaceHistory(athlete: AthleteWithSegments, raceId: numbe
     },
     select: {
       bib: true,
+      status: true,
       finishTime: true,
       finishSeconds: true,
       overallRank: true,
@@ -51,7 +52,8 @@ export function RaceHistory({ slug, raceName, year, athlete, history }: Props) {
       overallRank: athlete.overallRank,
       genderRank: athlete.genderRank,
       divisionRank: athlete.divisionRank,
-      net: sumNet(athlete.segments),
+      net: overallNet(athlete.status, athlete.segments),
+      status: athlete.status,
       bib: athlete.bib,
       isCurrent: true,
     },
@@ -62,7 +64,8 @@ export function RaceHistory({ slug, raceName, year, athlete, history }: Props) {
       overallRank: h.overallRank,
       genderRank: h.genderRank,
       divisionRank: h.divisionRank,
-      net: sumNet(h.segments),
+      net: overallNet(h.status, h.segments),
+      status: h.status,
       bib: h.bib,
       isCurrent: false,
     })),
@@ -79,11 +82,11 @@ export function RaceHistory({ slug, raceName, year, athlete, history }: Props) {
             <TableRow>
               <TableHead>Year</TableHead>
               <TableHead className="text-right">Finish Time</TableHead>
-              <TableHead className="text-right">Overall</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Overall</TableHead>
               <TableHead className="hidden text-right sm:table-cell">Gender</TableHead>
               <TableHead className="hidden text-right sm:table-cell">Division</TableHead>
               <TableHead className="text-center">Net Passes</TableHead>
-              <TableHead />
+              <TableHead className="hidden sm:table-cell" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -100,7 +103,10 @@ export function RaceHistory({ slug, raceName, year, athlete, history }: Props) {
                 !row.isCurrent && row.overallRank != null && currentRow.overallRank != null
                   ? row.overallRank - currentRow.overallRank
                   : null;
-              const netDelta = !row.isCurrent ? currentRow.net - row.net : null;
+              const netDelta =
+                !row.isCurrent && row.net != null && currentRow.net != null
+                  ? currentRow.net - row.net
+                  : null;
 
               return (
                 <TableRow
@@ -108,16 +114,27 @@ export function RaceHistory({ slug, raceName, year, athlete, history }: Props) {
                   className={row.isCurrent ? "bg-muted/30 font-medium" : undefined}
                 >
                   <TableCell>
-                    {row.eventYear}{" "}
+                    {/* On phones the year is the link: there's no room for the View column. */}
+                    {row.isCurrent ? (
+                      row.eventYear
+                    ) : (
+                      <Link
+                        href={`/events/${slug}/${row.eventYear}/${row.bib}`}
+                        className="text-primary-text font-medium underline underline-offset-4 sm:hidden"
+                      >
+                        {row.eventYear}
+                      </Link>
+                    )}
+                    {!row.isCurrent && <span className="hidden sm:inline">{row.eventYear}</span>}{" "}
                     {row.isCurrent && (
                       <span className="text-muted-foreground text-xs font-normal">(this race)</span>
                     )}
                   </TableCell>
                   <TableCell className="text-right font-mono text-sm tabular-nums">
-                    {row.finishTime ?? "—"}
+                    {row.finishTime ?? (row.status === "FIN" ? "—" : row.status)}
                     {timeDeltaSecs !== null && (
                       <div
-                        className={`text-xs font-normal ${timeDeltaSecs > 0 ? "text-green-600" : timeDeltaSecs < 0 ? "text-red-500" : "text-muted-foreground"}`}
+                        className={`text-xs font-normal ${timeDeltaSecs > 0 ? "text-gain" : timeDeltaSecs < 0 ? "text-loss" : "text-muted-foreground"}`}
                       >
                         {timeDeltaSecs > 0
                           ? `▲ ${formatSeconds(Math.abs(timeDeltaSecs))} faster`
@@ -127,11 +144,11 @@ export function RaceHistory({ slug, raceName, year, athlete, history }: Props) {
                       </div>
                     )}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
+                  <TableCell className="hidden text-right tabular-nums sm:table-cell">
                     {rankLabel(row.overallRank) ?? "—"}
                     {rankDelta !== null && (
                       <div
-                        className={`text-xs font-normal ${rankDelta > 0 ? "text-green-600" : rankDelta < 0 ? "text-red-500" : "text-muted-foreground"}`}
+                        className={`text-xs font-normal ${rankDelta > 0 ? "text-gain" : rankDelta < 0 ? "text-loss" : "text-muted-foreground"}`}
                       >
                         {rankDelta > 0
                           ? `↑ ${rankDelta.toLocaleString()} places`
@@ -151,7 +168,7 @@ export function RaceHistory({ slug, raceName, year, athlete, history }: Props) {
                     {netLabel(row.net)}
                     {netDelta !== null && (
                       <div
-                        className={`text-xs font-normal ${netDelta > 0 ? "text-green-600" : netDelta < 0 ? "text-red-500" : "text-muted-foreground"}`}
+                        className={`text-xs font-normal ${netDelta > 0 ? "text-gain" : netDelta < 0 ? "text-loss" : "text-muted-foreground"}`}
                       >
                         {netDelta > 0
                           ? `+${netDelta} more`
@@ -161,7 +178,7 @@ export function RaceHistory({ slug, raceName, year, athlete, history }: Props) {
                       </div>
                     )}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="hidden text-right sm:table-cell">
                     {!row.isCurrent && (
                       <Link
                         href={`/events/${slug}/${row.eventYear}/${row.bib}`}

@@ -9,7 +9,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { AthleteWithSegments } from "@/lib/events";
-import { formatSeconds, netColor, netLabel, sumNet } from "@/lib/formatting";
+import { formatSeconds, netColor, netLabel, overallNet, parseTime } from "@/lib/formatting";
 
 /** Side-by-side cards and leg-by-leg table for two athletes. */
 export function ComparisonView({
@@ -23,18 +23,14 @@ export function ComparisonView({
   athleteA: AthleteWithSegments;
   athleteB: AthleteWithSegments;
 }) {
-  const netA = sumNet(athleteA.segments);
-  const netB = sumNet(athleteB.segments);
+  const netA = overallNet(athleteA.status, athleteA.segments);
+  const netB = overallNet(athleteB.status, athleteB.segments);
 
-  // Total race time from segment seconds (null if any segment is missing)
-  const totalSecondsA = athleteA.segments.every((s) => s.timeSeconds != null)
-    ? athleteA.segments.reduce((s, seg) => s + (seg.timeSeconds ?? 0), 0)
-    : null;
-  const totalSecondsB = athleteB.segments.every((s) => s.timeSeconds != null)
-    ? athleteB.segments.reduce((s, seg) => s + (seg.timeSeconds ?? 0), 0)
-    : null;
-  const totalDelta =
-    totalSecondsA != null && totalSecondsB != null ? totalSecondsA - totalSecondsB : null;
+  // Official finish times decide the overall winner. Leg times can be missing
+  // a split, and their rounding can disagree with the official time.
+  const finishA = athleteA.status === "FIN" ? parseTime(athleteA.finishTime) : null;
+  const finishB = athleteB.status === "FIN" ? parseTime(athleteB.finishTime) : null;
+  const totalDelta = finishA != null && finishB != null ? finishA - finishB : null;
 
   // Build segment rows aligned by segment name
   const segNames = athleteA.segments.map((s) => s.segment.name);
@@ -58,17 +54,17 @@ export function ComparisonView({
             <TableHeader>
               <TableRow>
                 <TableHead>Leg</TableHead>
-                <TableHead className="text-right text-blue-500">
+                <TableHead className="text-side-a text-right">
                   {athleteA.name.split(" ")[0]} Time
                 </TableHead>
-                <TableHead className="text-right text-orange-500">
+                <TableHead className="text-side-b text-right">
                   {athleteB.name.split(" ")[0]} Time
                 </TableHead>
-                <TableHead className="hidden text-right sm:table-cell">Δ Time</TableHead>
-                <TableHead className="hidden text-center text-blue-500 sm:table-cell">
+                <TableHead className="hidden text-right sm:table-cell">Time Gap</TableHead>
+                <TableHead className="text-side-a hidden text-center sm:table-cell">
                   A Net
                 </TableHead>
-                <TableHead className="hidden text-center text-orange-500 sm:table-cell">
+                <TableHead className="text-side-b hidden text-center sm:table-cell">
                   B Net
                 </TableHead>
                 <TableHead className="text-center">Winner</TableHead>
@@ -87,25 +83,17 @@ export function ComparisonView({
                   <TableRow key={name}>
                     <TableCell className="font-medium">{name}</TableCell>
                     <TableCell
-                      className={`text-right font-mono tabular-nums ${winner === "A" ? "font-bold text-blue-500" : ""}`}
+                      className={`text-right font-mono tabular-nums ${winner === "A" ? "text-side-a font-bold" : ""}`}
                     >
                       {formatSeconds(tA)}
                     </TableCell>
                     <TableCell
-                      className={`text-right font-mono tabular-nums ${winner === "B" ? "font-bold text-orange-500" : ""}`}
+                      className={`text-right font-mono tabular-nums ${winner === "B" ? "text-side-b font-bold" : ""}`}
                     >
                       {formatSeconds(tB)}
                     </TableCell>
                     <TableCell className="hidden text-right font-mono text-sm tabular-nums sm:table-cell">
-                      {delta == null ? (
-                        "—"
-                      ) : delta === 0 ? (
-                        "even"
-                      ) : delta < 0 ? (
-                        <span className="text-blue-500">A +{formatSeconds(Math.abs(delta))}</span>
-                      ) : (
-                        <span className="text-orange-500">B +{formatSeconds(Math.abs(delta))}</span>
-                      )}
+                      <Gap delta={delta} />
                     </TableCell>
                     <TableCell
                       className={`hidden text-center font-medium tabular-nums sm:table-cell ${netColor(sA?.net ?? null)}`}
@@ -118,43 +106,28 @@ export function ComparisonView({
                       {netLabel(sB?.net ?? null)}
                     </TableCell>
                     <TableCell className="text-center">
-                      {winner === "A" && <span className="font-bold text-blue-500">A</span>}
-                      {winner === "B" && <span className="font-bold text-orange-500">B</span>}
-                      {winner === "tie" && (
-                        <span className="text-muted-foreground text-sm">tie</span>
-                      )}
-                      {winner === null && "—"}
+                      <Winner delta={delta} />
                     </TableCell>
                   </TableRow>
                 );
               })}
 
               {/* Totals row — time cells highlight the faster finisher, like
-                  the per-leg rows; the Winner column stays net-based. */}
+                  the per-leg rows. */}
               <TableRow className="bg-muted/30 border-t-2 font-bold">
                 <TableCell>Overall</TableCell>
                 <TableCell
-                  className={`text-right font-mono tabular-nums ${totalDelta != null && totalDelta < 0 ? "text-blue-500" : ""}`}
+                  className={`text-right font-mono tabular-nums ${totalDelta != null && totalDelta < 0 ? "text-side-a" : ""}`}
                 >
                   {athleteA.finishTime ?? "—"}
                 </TableCell>
                 <TableCell
-                  className={`text-right font-mono tabular-nums ${totalDelta != null && totalDelta > 0 ? "text-orange-500" : ""}`}
+                  className={`text-right font-mono tabular-nums ${totalDelta != null && totalDelta > 0 ? "text-side-b" : ""}`}
                 >
                   {athleteB.finishTime ?? "—"}
                 </TableCell>
                 <TableCell className="hidden text-right font-mono text-sm tabular-nums sm:table-cell">
-                  {totalDelta == null ? (
-                    "—"
-                  ) : totalDelta === 0 ? (
-                    "even"
-                  ) : totalDelta < 0 ? (
-                    <span className="text-blue-500">A +{formatSeconds(Math.abs(totalDelta))}</span>
-                  ) : (
-                    <span className="text-orange-500">
-                      B +{formatSeconds(Math.abs(totalDelta))}
-                    </span>
-                  )}
+                  <Gap delta={totalDelta} />
                 </TableCell>
                 <TableCell
                   className={`hidden text-center tabular-nums sm:table-cell ${netColor(netA)}`}
@@ -167,13 +140,7 @@ export function ComparisonView({
                   {netLabel(netB)}
                 </TableCell>
                 <TableCell className="text-center">
-                  {netA > netB ? (
-                    <span className="text-blue-500">A</span>
-                  ) : netB > netA ? (
-                    <span className="text-orange-500">B</span>
-                  ) : (
-                    <span className="text-muted-foreground text-sm">tie</span>
-                  )}
+                  <Winner delta={totalDelta} />
                 </TableCell>
               </TableRow>
             </TableBody>
@@ -206,6 +173,28 @@ export function ComparisonView({
   );
 }
 
+/** Who was faster, by the time difference A − B. */
+function Winner({ delta }: { delta: number | null }) {
+  if (delta == null) return "—";
+  if (delta === 0) return <span className="text-muted-foreground text-sm font-normal">tie</span>;
+  return delta < 0 ? (
+    <span className="text-side-a font-bold">A</span>
+  ) : (
+    <span className="text-side-b font-bold">B</span>
+  );
+}
+
+/** How much faster the winner was, by the time difference A − B. */
+function Gap({ delta }: { delta: number | null }) {
+  if (delta == null) return "—";
+  if (delta === 0) return "even";
+  return (
+    <span className={delta < 0 ? "text-side-a" : "text-side-b"}>
+      {delta < 0 ? "A" : "B"} by {formatSeconds(Math.abs(delta))}
+    </span>
+  );
+}
+
 function AthleteCard({
   athlete,
   net,
@@ -214,14 +203,14 @@ function AthleteCard({
   year,
 }: {
   athlete: AthleteWithSegments;
-  net: number;
+  net: number | null;
   color: "blue" | "orange";
   slug: string;
   year: number;
 }) {
   const border = color === "blue" ? "border-blue-500/40" : "border-orange-500/40";
   const label = color === "blue" ? "A" : "B";
-  const labelColor = color === "blue" ? "text-blue-500" : "text-orange-500";
+  const labelColor = color === "blue" ? "text-side-a" : "text-side-b";
   const labelBg = color === "blue" ? "bg-blue-500/10" : "bg-orange-500/10";
 
   return (
@@ -241,6 +230,7 @@ function AthleteCard({
       <div className="mt-1 flex flex-wrap gap-1">
         {athlete.division && <Badge variant="secondary">{athlete.division}</Badge>}
         {athlete.country && <Badge variant="outline">{athlete.country}</Badge>}
+        {athlete.status !== "FIN" && <Badge variant="outline">{athlete.status}</Badge>}
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3">
         <Stat

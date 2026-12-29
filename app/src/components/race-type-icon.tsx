@@ -13,7 +13,7 @@ export function RaceTypeIcon({ type }: Props) {
   return (
     <div
       className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-lg ${
-        isTriathlon ? "bg-primary/10 text-primary" : "bg-secondary text-secondary-foreground"
+        isTriathlon ? "bg-primary/10 text-primary-text" : "bg-secondary text-secondary-foreground"
       }`}
       title={isTriathlon ? "Triathlon" : "Road Race"}
       aria-label={isTriathlon ? "Triathlon" : "Road Race"}

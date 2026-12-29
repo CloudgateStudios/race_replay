@@ -11,7 +11,7 @@
 
 import fs from "fs/promises";
 import path from "path";
-import { parseTime, cleanLabel } from "../lib/format.mjs";
+import { parseTime, cleanLabel, isValidBib } from "../lib/format.mjs";
 import { ProgressDisplay } from "../lib/display.mjs";
 import { saveSplits, loadSplits, splitFileExists } from "../lib/cache.mjs";
 
@@ -275,6 +275,11 @@ async function buildAthleteRecords(eventId, pointsToFetch, outputDir) {
   const finishSplits = allSplits.get(finishPtDef?.name);
 
   const allBibs = new Set([...startSplits.keys(), ...finishSplits.keys()]);
+  for (const bib of allBibs) {
+    if (isValidBib(bib)) continue;
+    console.warn("   ⚠️  Skipping athlete(s) without a bib");
+    allBibs.delete(bib);
+  }
   console.log(`   Total athletes found: ${allBibs.size}`);
 
   const athletes = [];

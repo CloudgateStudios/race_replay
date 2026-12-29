@@ -48,3 +48,11 @@ export function cleanLabel(label) {
   if (/^(finish|start)$/i.test(clean)) return "";
   return clean;
 }
+
+/**
+ * Whether a bib identifies an athlete. Some feeds include people without one,
+ * which String() turns into "undefined" or "null".
+ */
+export function isValidBib(bib) {
+  return !["", "undefined", "null"].includes(String(bib ?? "").trim());
+}

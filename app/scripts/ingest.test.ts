@@ -10,6 +10,7 @@ import {
   toFloat,
   warnMissingColumns,
   toAthleteStatus,
+  isValidBib,
 } from "./ingest";
 
 // ─── parseCSVRow ──────────────────────────────────────────────────────────────
@@ -362,5 +363,14 @@ describe("toAthleteStatus", () => {
 
   it("defaults to FIN for undefined", () => {
     expect(toAthleteStatus(undefined)).toBe("FIN");
+  });
+});
+
+describe("isValidBib", () => {
+  it("accepts bibs and rejects missing ones", () => {
+    expect(isValidBib("961")).toBe(true);
+    expect(isValidBib("")).toBe(false);
+    expect(isValidBib(undefined)).toBe(false);
+    expect(isValidBib("undefined")).toBe(false);
   });
 });

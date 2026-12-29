@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { yearsLabel } from "@/lib/formatting";
 import { first } from "@/lib/search-params";
 import { SearchInput } from "./search-input";
 
@@ -59,7 +60,7 @@ function SortHeader({
   const params = new URLSearchParams({ sort: col, dir: nextDir });
   if (q) params.set("q", q);
   return (
-    <th className={`px-6 py-3 font-semibold ${className ?? ""}`}>
+    <th className={`px-3 py-3 font-semibold sm:px-6 ${className ?? ""}`}>
       <Link
         href={`?${params.toString()}`}
         className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
@@ -126,7 +127,7 @@ export default async function RacesPage({
       {filtered.length === 0 ? (
         <p className="text-muted-foreground">No races found.</p>
       ) : (
-        <div className="mx-2 overflow-hidden rounded-xl border">
+        <div className="overflow-hidden rounded-xl border">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-muted/50 text-muted-foreground border-b text-left">
@@ -156,10 +157,10 @@ export default async function RacesPage({
                   key={row.slug}
                   className={`hover:bg-muted/30 border-b transition-colors last:border-0 ${i % 2 === 0 ? "" : "bg-muted/10"}`}
                 >
-                  <td className="px-6 py-3">
+                  <td className="px-3 py-3 sm:px-6">
                     <Link
                       href={`/events/${row.slug}`}
-                      className="hover:text-primary font-medium transition-colors"
+                      className="hover:text-primary-text font-medium transition-colors"
                     >
                       {row.name}
                     </Link>
@@ -167,10 +168,10 @@ export default async function RacesPage({
                   <td className="text-muted-foreground hidden px-6 py-3 sm:table-cell">
                     {row.type === "TRIATHLON" ? "Triathlon" : "Road Race"}
                   </td>
-                  <td className="text-muted-foreground px-6 py-3 tabular-nums">
-                    {row.years.join(", ")}
+                  <td className="text-muted-foreground px-3 py-3 whitespace-nowrap tabular-nums sm:px-6">
+                    {yearsLabel(row.years)}
                   </td>
-                  <td className="text-muted-foreground px-6 py-3 text-right tabular-nums">
+                  <td className="text-muted-foreground px-3 py-3 text-right tabular-nums sm:px-6">
                     {row.totalAthletes.toLocaleString()}
                   </td>
                 </tr>

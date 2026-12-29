@@ -1,32 +1,26 @@
 "use client";
 
 import { useState } from "react";
+import { buildShareText, type ShareDetails } from "@/lib/share-text";
 
-interface Props {
-  athleteName?: string;
-  raceName?: string;
-  year?: number;
-  netPasses?: number;
-  finishTime?: string | null;
-}
-
-export function ShareButton({ athleteName, raceName, year, netPasses, finishTime }: Props) {
+export function ShareButton(details: ShareDetails) {
   const [copied, setCopied] = useState(false);
 
-  const shareText = buildShareText({ athleteName, raceName, year, netPasses, finishTime });
+  const shareText = buildShareText(details);
 
   async function handleShare() {
     const url = window.location.href;
     if (navigator.share) {
       try {
-        await navigator.share({ title: athleteName, text: shareText, url });
+        await navigator.share({ title: details.athleteName, text: shareText, url });
         return;
-      } catch {
-        // User cancelled — fall through to clipboard
+      } catch (err) {
+        // Closing the share sheet isn't a request to copy. Anything else means
+        // sharing isn't available here, so fall through to the clipboard.
+        if (err instanceof Error && err.name === "AbortError") return;
       }
     }
-    const copyValue = shareText ? `${shareText}\n${url}` : url;
-    await navigator.clipboard.writeText(copyValue);
+    await navigator.clipboard.writeText(`${shareText}\n${url}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -42,7 +36,7 @@ export function ShareButton({ athleteName, raceName, year, netPasses, finishTime
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 16 16"
             fill="currentColor"
-            className="h-3.5 w-3.5 text-green-500"
+            className="text-gain h-3.5 w-3.5"
             aria-hidden="true"
           >
             <path
@@ -51,26 +45,11 @@ export function ShareButton({ athleteName, raceName, year, netPasses, finishTime
               clipRule="evenodd"
             />
           </svg>
-          <span className="text-green-500">Copied!</span>
+          <span className="text-gain">Copied!</span>
         </>
       ) : (
         "Share"
       )}
     </button>
   );
-}
-
-function buildShareText({ athleteName, raceName, year, netPasses, finishTime }: Props): string {
-  if (!athleteName || !raceName || !year) return "";
-
-  const passLine =
-    netPasses != null && netPasses > 0
-      ? `I passed ${netPasses} people on course`
-      : netPasses != null && netPasses < 0
-        ? `I got passed ${Math.abs(netPasses)} times on course`
-        : "Check out my race data";
-
-  const timePart = finishTime ? ` in ${finishTime}` : "";
-
-  return `${passLine} at ${raceName} ${year}${timePart} 🏊🚴🏃 #RaceReplay`;
 }

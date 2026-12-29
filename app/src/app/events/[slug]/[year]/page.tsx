@@ -17,7 +17,7 @@ import { EventFilters } from "./filters";
 import { EventFunnel } from "./funnel";
 import { SortHeader } from "./sort-header";
 import { getEvent, getEventSummary } from "@/lib/events";
-import { netColor, netLabel, sumNet } from "@/lib/formatting";
+import { clearMissingPasses, netColor, netLabel, overallNet } from "@/lib/formatting";
 import { BASE_URL } from "@/lib/site";
 import { first, positiveInt } from "@/lib/search-params";
 
@@ -91,16 +91,23 @@ export default async function EventPage({ params, searchParams }: Props) {
 
   // Determine sort order
   const sortCol = SORTABLE_COLUMNS[sort] ?? SORTABLE_COLUMNS.rank;
-  const orderByWithDir = {
-    [sortCol.key]: sortCol.nullable ? { sort: dir, nulls: "last" as const } : dir,
-  };
+  // Ties, including everyone without a rank, fall back to finish time and then
+  // id. Without a unique last key, athletes could repeat or go missing between
+  // pages.
+  const orderBy = [
+    { [sortCol.key]: sortCol.nullable ? { sort: dir, nulls: "last" as const } : dir },
+    ...(sortCol.key === "finishSeconds"
+      ? []
+      : [{ finishSeconds: { sort: "asc" as const, nulls: "last" as const } }]),
+    { id: "asc" as const },
+  ];
 
   const [summary, total, athletes] = await Promise.all([
     getEventSummary(event),
     prisma.athlete.count({ where }),
     prisma.athlete.findMany({
       where,
-      orderBy: orderByWithDir,
+      orderBy,
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
       select: {
@@ -111,11 +118,14 @@ export default async function EventPage({ params, searchParams }: Props) {
         status: true,
         finishTime: true,
         overallRank: true,
-        segments: { select: { segmentId: true, net: true } },
+        segments: {
+          orderBy: { segment: { displayOrder: "asc" } },
+          select: { segmentId: true, timeSeconds: true, gained: true, lost: true, net: true },
+        },
       },
     }),
   ]);
-  const { totalAthletes, finisherCount, genders, divisions } = summary;
+  const { totalAthletes, startedCount, finisherCount, genders, divisions } = summary;
   const segmentCounts = event.segments.map((seg) => ({
     segmentId: seg.id,
     name: seg.name,
@@ -125,6 +135,7 @@ export default async function EventPage({ params, searchParams }: Props) {
 
   const hasDivisions = divisions.some((d) => d.trim() !== "");
   const totalPages = Math.ceil(total / PAGE_SIZE);
+  const hasFilters = q !== "" || gender !== null || division !== "";
 
   function pageUrl(p: number) {
     const params = new URLSearchParams();
@@ -167,7 +178,7 @@ export default async function EventPage({ params, searchParams }: Props) {
 
       {/* Athlete funnel */}
       <EventFunnel
-        totalAthletes={totalAthletes}
+        startedCount={startedCount}
         finisherCount={finisherCount}
         segmentCounts={segmentCounts}
       />
@@ -185,20 +196,39 @@ export default async function EventPage({ params, searchParams }: Props) {
         {q && total === 1 && athletes[0] && (
           <Link
             href={`/events/${slug}/${year}/${athletes[0].bib}`}
-            className="bg-primary/10 text-primary hover:bg-primary/20 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium transition-colors"
+            className="bg-primary/10 text-primary-text hover:bg-primary/20 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium transition-colors"
           >
             View {athletes[0].name} →
           </Link>
         )}
       </div>
 
-      {/* Table: on mobile shows Rank, Name (+ status badge inline), Overall Net only.
+      {athletes.length === 0 ? (
+        <div className="rounded-md border px-4 py-12 text-center text-sm">
+          <p className="font-medium">No athletes found</p>
+          <p className="text-muted-foreground mt-1">
+            {hasFilters ? (
+              <>
+                Try a different name or bib, or{" "}
+                {/* A full page load, so the search box is cleared too. */}
+                <a
+                  href={`/events/${slug}/${year}`}
+                  className="text-primary-text font-medium underline underline-offset-4"
+                >
+                  clear the search and filters
+                </a>
+                .
+              </>
+            ) : (
+              "There are no athletes on this page."
+            )}
+          </p>
+        </div>
+      ) : (
+        /* Table: on mobile shows Rank, Name (+ status badge inline), Overall Net only.
           Secondary columns (Bib, Division, Status, Finish, per-segment nets) are
-          hidden on small screens and revealed at sm breakpoint.
-          A right-edge fade hints at horizontal scroll on mobile. */}
-      <div className="relative">
-        {/* Fade hint for horizontal overflow on mobile */}
-        <div className="from-background pointer-events-none absolute top-0 right-0 bottom-0 z-10 w-8 bg-gradient-to-l to-transparent sm:hidden" />
+          hidden on small screens and revealed at sm breakpoint, except the
+          finish time, which moves under the name. */
         <div className="overflow-x-auto rounded-md border">
           <Table className="table-fixed sm:table-auto">
             <TableHeader>
@@ -227,7 +257,8 @@ export default async function EventPage({ params, searchParams }: Props) {
             </TableHeader>
             <TableBody>
               {athletes.map((athlete) => {
-                const overallNet = sumNet(athlete.segments);
+                const legs = clearMissingPasses(athlete.segments);
+                const net = overallNet(athlete.status, legs);
                 return (
                   <TableRow key={athlete.id} className="hover:bg-muted/50">
                     <TableCell className="tabular-nums">{athlete.overallRank ?? "—"}</TableCell>
@@ -247,6 +278,11 @@ export default async function EventPage({ params, searchParams }: Props) {
                           {athlete.status}
                         </Badge>
                       )}
+                      {athlete.finishTime && (
+                        <div className="text-muted-foreground font-mono text-xs tabular-nums sm:hidden">
+                          {athlete.finishTime}
+                        </div>
+                      )}
                     </TableCell>
                     {hasDivisions && (
                       <TableCell className="text-muted-foreground hidden text-sm sm:table-cell">
@@ -262,7 +298,7 @@ export default async function EventPage({ params, searchParams }: Props) {
                       {athlete.finishTime ?? "—"}
                     </TableCell>
                     {event.segments.map((seg) => {
-                      const net = athlete.segments.find((s) => s.segmentId === seg.id)?.net ?? null;
+                      const net = legs.find((s) => s.segmentId === seg.id)?.net ?? null;
                       return (
                         <TableCell
                           key={`${athlete.id}-${seg.id}-net`}
@@ -272,10 +308,8 @@ export default async function EventPage({ params, searchParams }: Props) {
                         </TableCell>
                       );
                     })}
-                    <TableCell
-                      className={`text-center font-bold tabular-nums ${netColor(overallNet)}`}
-                    >
-                      {netLabel(overallNet)}
+                    <TableCell className={`text-center font-bold tabular-nums ${netColor(net)}`}>
+                      {netLabel(net)}
                     </TableCell>
                   </TableRow>
                 );
@@ -283,7 +317,7 @@ export default async function EventPage({ params, searchParams }: Props) {
             </TableBody>
           </Table>
         </div>
-      </div>
+      )}
 
       {/* Pagination */}
       {totalPages > 1 && (

@@ -77,7 +77,7 @@ Race (slug, name, location, country, distanceType, seriesName, website)
               └── AthleteSegment (timeSeconds, epochTime, gained, lost, net)
 ```
 
-A `Race` groups all years of the same event under one slug. An `Event` is one year of one race. `Segment` is a leg (e.g. Swim, T1, Bike, T2, Run). `AthleteSegment` holds the passing counts for one athlete in one leg. `CategoryResult` stores the athlete total for each category (e.g. each division), written at ingest time. `normalizedName` (lowercased, accents and punctuation stripped) is indexed and used, with gender and country, to match the same athlete across years of a race.
+A `Race` groups all years of the same event under one slug. An `Event` is one year of one race. `Segment` is a leg (e.g. Swim, T1, Bike, T2, Run). `AthleteSegment` holds the passing counts for one athlete in one leg. `CategoryResult` stores the athlete total for each category (e.g. each division), written at ingest time. `normalizedName` (lowercased, accents and punctuation stripped) is indexed and used, with age group and gender, to match the same athlete across years of a race (see `src/lib/athlete-match.ts`).
 
 Enums:
 

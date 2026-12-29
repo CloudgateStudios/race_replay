@@ -7,22 +7,25 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { sameAthleteWhere } from "@/lib/athlete-match";
+import { isMatchableName, pickSameAthlete } from "@/lib/athlete-match";
 import type { AthleteWithSegments } from "@/lib/events";
 import { formatSeconds, netColor, netLabel, overallNet, rankLabel } from "@/lib/formatting";
 import { prisma } from "@/lib/prisma";
 
 /** Finds the same athlete in other years of a race. */
 export async function getRaceHistory(athlete: AthleteWithSegments, raceId: number, year: number) {
-  const sameAthlete = sameAthleteWhere(athlete);
-  if (!sameAthlete) return [];
-  return prisma.athlete.findMany({
+  if (!isMatchableName(athlete.normalizedName)) return [];
+  const namesakes = await prisma.athlete.findMany({
     where: {
-      ...sameAthlete,
-      event: { raceId, year: { not: year } },
+      normalizedName: athlete.normalizedName,
+      id: { not: athlete.id },
+      event: { raceId },
     },
     select: {
       bib: true,
+      gender: true,
+      division: true,
+      country: true,
       status: true,
       finishTime: true,
       finishSeconds: true,
@@ -34,6 +37,7 @@ export async function getRaceHistory(athlete: AthleteWithSegments, raceId: numbe
     },
     orderBy: { event: { year: "asc" } },
   });
+  return pickSameAthlete({ ...athlete, event: { year } }, namesakes);
 }
 
 interface Props {

@@ -52,8 +52,9 @@ See [`app/prisma/schema.prisma`](../app/prisma/schema.prisma).
 
 ### S3 — Stable athlete identity (`AthleteProfile`)
 
-**Problem:** `normalizedName` is a good matching key but it's still duplicated
-across every event row. There's no canonical "person" record. This matters for:
+**Problem:** `normalizedName` is duplicated across every event row, and it isn't
+enough to identify a person: different athletes share names. There's no canonical
+"person" record. This matters for:
 
 - `/athletes/[id]` cross-race profile pages (item #6)
 - Deduplication when the same athlete appears with slightly different spellings
@@ -64,28 +65,64 @@ across every event row. There's no canonical "person" record. This matters for:
 ```prisma
 model AthleteProfile {
   id             Int       @id @default(autoincrement())
-  normalizedName String    @unique
+  normalizedName String
   displayName    String    // canonical spelling, updated to latest ingest
-  gender         String?
-  country        String?
+  gender         Gender
+  country        String    // never blank, see the matching rules
   appearances    Athlete[]
   createdAt      DateTime  @default(now())
+
+  @@index([normalizedName, gender, country])
 }
 ```
+
+The index is deliberately not unique. `normalizedName` alone would merge
+different people, and even name + gender + country can be shared by two athletes.
 
 Add `profileId Int?` → `AthleteProfile` FK on `Athlete`.
 
 **Migration strategy:**
 
 1. Add `AthleteProfile` table and nullable `profileId` on `Athlete` — zero downtime.
-2. Run a one-off script that groups existing `Athlete` rows by `normalizedName`,
-   creates one `AthleteProfile` per group, and writes `profileId` back to each row.
-3. Update ingest to upsert the profile and set `profileId` on each new athlete row.
+2. Backfill: group existing `Athlete` rows using the matching rules below, create
+   one `AthleteProfile` per group, and write `profileId` back to each row.
+3. Update ingest to apply the same rules and set `profileId` on each new athlete row.
+
+**Matching rules (proposed):**
+
+Match on `normalizedName` + `gender` + `country`. When unsure, leave `profileId`
+null: a missing link is better than showing someone another person's results.
+
+| Case | Rule |
+|------|------|
+| Same name, different country or gender | Separate profiles |
+| Blank country | Link only if exactly one profile has that name and gender; otherwise leave unlinked |
+| `Unknown` gender | Leave unlinked |
+| Division changes between years | Ignore; athletes age up or turn pro |
+| Two rows in one event share a key | Probably two people, or a duplicate entry. Leave unlinked for review |
+| Blank or "anonymous" name | Never create a profile |
+
+**Where the rules come from:** research in June 2026 (#67) tested name + gender +
+country on the local data at the time.
+
+- It found 456 athletes in two or more years of IM 70.3 Oceanside.
+- "Jose Garcia" split into three countries and "Luis Martinez" into five.
+- One common name still had two rows in the same year, in divisions 15 years
+  apart, so the key alone can't settle every case.
+
+**Before building:**
+
+- Retest on current data. The `myraceresult` and `raceresults360` providers were
+  added after the research and always leave country blank, so measure how many
+  rows the blank country rule leaves unlinked.
+- Decide how to correct bad matches, e.g. a small override table that links or
+  unlinks specific rows and survives a re-ingest.
 
 **Unlocks:** Item #6 (cross-race profile page), clean URL (`/athletes/[id]`),
 future athlete search.
 
-**Complexity:** Medium. The grouping script is ~50 lines; ingest change is small.
+**Complexity:** Medium. Most of the work is in the matching rules, which the
+backfill and ingest must share.
 
 ---
 
@@ -149,9 +186,21 @@ No schema change (needs env var `ADMIN_SECRET`).
 `/athletes/[id]` — all races an athlete has completed in the system, with
 overall net passes, finish time, rank per event.
 
-**Schema dependency:** S3 (`AthleteProfile`) required for a clean URL and
-deduplication. Can be prototyped using `normalizedName` grouping without S3,
-but S3 is the right foundation.
+**What it shows:**
+
+- Name, gender, country, and divisions raced
+- Results per event: race, year, finish time, overall rank, net passes, and a
+  link to that event's athlete page
+- Totals: races and net passes
+
+Best times belong to N5, since they only compare within one race distance.
+
+**Schema dependency:** S3 (`AthleteProfile`) required. Grouping by
+`normalizedName` alone would mix up different people. Using the profile `id` in
+the URL also avoids having to resolve name collisions in slugs.
+
+**Still to decide:** whether athletes can claim, correct, or opt out of a
+profile, and whether that needs accounts.
 
 ---
 
@@ -173,7 +222,8 @@ On the athlete profile or detail page, surface personal bests:
 - Most net passes in a single race
 
 **Schema dependency:** S3 (`AthleteProfile`) makes this trivially queryable
-across races. Can be done with `normalizedName` grouping in the meantime.
+across races. Don't group by `normalizedName` alone in the meantime; it mixes up
+athletes who share a name.
 
 ---
 

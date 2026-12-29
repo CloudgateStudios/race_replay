@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.13.1](https://github.com/CloudgateStudios/race_replay/compare/0.13.0...0.13.1) (2026-12-29)
+
+### Bug Fixes
+
+- correct race results and polish the UI ([#237](https://github.com/CloudgateStudios/race_replay/issues/237)) ([e967fdf](https://github.com/CloudgateStudios/race_replay/commit/e967fdf9a3f08a7c8839a5409350377a94210ec3))
+
 ## [0.13.0](https://github.com/CloudgateStudios/race_replay/compare/0.12.2...0.13.0) (2026-12-25)
 
 ### Features

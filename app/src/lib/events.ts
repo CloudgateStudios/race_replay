@@ -1,22 +1,32 @@
 import { cache } from "react";
-import { unstable_cache } from "next/cache";
+import { cacheQuery } from "@/lib/data-cache";
 import { clearMissingPasses } from "@/lib/formatting";
 import { prisma } from "@/lib/prisma";
+
+const queryEvent = cacheQuery(
+  "event",
+  (slug: string, year: number) =>
+    prisma.event.findFirst({
+      where: { year, race: { slug } },
+      include: {
+        race: { select: { id: true, name: true, slug: true } },
+        segments: { orderBy: { displayOrder: "asc" } },
+      },
+    }),
+  // Ingest writes totalCount last. Until then the event is missing or half
+  // loaded, and should show up as soon as it's ready.
+  (event) => event?.totalCount != null
+);
 
 /**
  * Looks up one year of a race with its legs in display order. Returns null when
  * the race or year doesn't exist. Wrapped in React's cache() so a page and its
- * generateMetadata share a single query per request.
+ * generateMetadata share a single lookup per request.
  */
 export const getEvent = cache(async (slug: string, year: number) => {
   if (Number.isNaN(year)) return null;
-  return prisma.event.findFirst({
-    where: { year, race: { slug } },
-    include: {
-      race: { select: { id: true, name: true, slug: true } },
-      segments: { orderBy: { displayOrder: "asc" } },
-    },
-  });
+  const event = await queryEvent(slug, year);
+  return event && { ...event, date: new Date(event.date) };
 });
 
 export type EventWithSegments = NonNullable<Awaited<ReturnType<typeof getEvent>>>;
@@ -65,14 +75,7 @@ async function queryEventSummary(eventId: number, segmentIds: number[]) {
   };
 }
 
-const cachedEventSummary = unstable_cache(
-  // The counts are only part of the cache key: a re-ingest that changes them
-  // gets a fresh entry straight away.
-  (eventId: number, segmentIds: number[], _totalCount: number, _finisherCount: number | null) =>
-    queryEventSummary(eventId, segmentIds),
-  ["event-summary-v2"],
-  { revalidate: 3600 }
-);
+const cachedEventSummary = cacheQuery("event-summary", queryEventSummary);
 
 /**
  * Event-wide totals and filter options. These don't depend on the search,
@@ -84,5 +87,5 @@ export function getEventSummary(event: EventWithSegments) {
   // Ingest writes totalCount last. Until then the athlete rows are still
   // changing, so don't cache a half-loaded event.
   if (event.totalCount == null) return queryEventSummary(event.id, segmentIds);
-  return cachedEventSummary(event.id, segmentIds, event.totalCount, event.finisherCount);
+  return cachedEventSummary(event.id, segmentIds);
 }

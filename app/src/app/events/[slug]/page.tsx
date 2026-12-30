@@ -5,7 +5,7 @@ import { formatDate } from "@/lib/formatting";
 import { prisma } from "@/lib/prisma";
 import { MapPin, Trophy, Route } from "lucide-react";
 
-export const revalidate = 3600;
+export const revalidate = 604800;
 
 interface Props {
   params: Promise<{ slug: string }>;

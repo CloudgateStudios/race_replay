@@ -24,6 +24,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Changes with every build. See src/lib/data-cache.ts.
+  env: { BUILD_KEY: String(Date.now()) },
   skipTrailingSlashRedirect: true,
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];

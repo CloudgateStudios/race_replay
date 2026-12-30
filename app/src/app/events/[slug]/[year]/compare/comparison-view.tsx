@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CompareButton } from "@/components/compare-button";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -8,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { AthleteWithSegments } from "@/lib/events";
+import type { CompareAthlete } from "@/lib/compare";
 import { formatSeconds, netColor, netLabel, overallNet, parseTime } from "@/lib/formatting";
 
 /** Side-by-side cards and leg-by-leg table for two athletes. */
@@ -20,8 +21,8 @@ export function ComparisonView({
 }: {
   slug: string;
   year: number;
-  athleteA: AthleteWithSegments;
-  athleteB: AthleteWithSegments;
+  athleteA: CompareAthlete;
+  athleteB: CompareAthlete;
 }) {
   const netA = overallNet(athleteA.status, athleteA.segments);
   const netB = overallNet(athleteB.status, athleteB.segments);
@@ -33,10 +34,10 @@ export function ComparisonView({
   const totalDelta = finishA != null && finishB != null ? finishA - finishB : null;
 
   // Build segment rows aligned by segment name
-  const segNames = athleteA.segments.map((s) => s.segment.name);
+  const segNames = athleteA.segments.map((s) => s.name);
 
-  const segMapA = new Map(athleteA.segments.map((s) => [s.segment.name, s]));
-  const segMapB = new Map(athleteB.segments.map((s) => [s.segment.name, s]));
+  const segMapA = new Map(athleteA.segments.map((s) => [s.name, s]));
+  const segMapB = new Map(athleteB.segments.map((s) => [s.name, s]));
 
   return (
     <div className="space-y-8">
@@ -150,24 +151,30 @@ export function ComparisonView({
 
       {/* Actions */}
       <div className="flex flex-wrap gap-2">
-        <Link
-          href={`/events/${slug}/${year}/compare?a=${athleteB.bib}&b=${athleteA.bib}`}
+        <CompareButton
+          slug={slug}
+          year={year}
+          a={athleteB.bib}
+          b={athleteA.bib}
           className="hover:bg-muted inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors"
         >
           ⇄ Swap A and B
-        </Link>
-        <Link
-          href={`/events/${slug}/${year}/compare?a=${athleteA.bib}`}
+        </CompareButton>
+        <CompareButton
+          slug={slug}
+          year={year}
+          a={athleteA.bib}
           className="hover:bg-muted inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors"
         >
           Change Athlete B
-        </Link>
-        <Link
-          href={`/events/${slug}/${year}/compare`}
+        </CompareButton>
+        <CompareButton
+          slug={slug}
+          year={year}
           className="text-muted-foreground hover:bg-muted inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors"
         >
           Start over
-        </Link>
+        </CompareButton>
       </div>
     </div>
   );
@@ -202,7 +209,7 @@ function AthleteCard({
   slug,
   year,
 }: {
-  athlete: AthleteWithSegments;
+  athlete: CompareAthlete;
   net: number | null;
   color: "blue" | "orange";
   slug: string;

@@ -11,6 +11,7 @@ import {
   sumNet,
 } from "@/lib/formatting";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { CompareButton } from "@/components/compare-button";
 import { Badge } from "@/components/ui/badge";
 import { ShareButton } from "@/components/share-button";
 import { StatCard } from "@/components/stat-card";
@@ -24,7 +25,7 @@ import {
 } from "@/components/ui/table";
 import { getRaceHistory, RaceHistory } from "./race-history";
 
-export const revalidate = 3600;
+export const revalidate = 604800;
 
 interface Props {
   params: Promise<{ slug: string; year: string; bib: string }>;
@@ -108,12 +109,14 @@ export default async function AthletePage({ params }: Props) {
         <div className="flex items-start justify-between gap-4">
           <h1 className="text-4xl font-bold tracking-tight">{athlete.name}</h1>
           <div className="flex items-center gap-2">
-            <Link
-              href={`/events/${slug}/${year}/compare?a=${athlete.bib}`}
+            <CompareButton
+              slug={slug}
+              year={year}
+              a={athlete.bib}
               className="text-muted-foreground hover:text-foreground hover:bg-muted inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors"
             >
               Compare
-            </Link>
+            </CompareButton>
             <ShareButton
               athleteName={athlete.name}
               raceName={race.name}

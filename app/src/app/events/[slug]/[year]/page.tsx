@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { cacheQuery } from "@/lib/data-cache";
 import { prisma } from "@/lib/prisma";
 import { Gender } from "@/generated/prisma/client";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -39,6 +40,69 @@ const SORTABLE_COLUMNS: Record<string, { key: string; nullable: boolean }> = {
   finish: { key: "finishSeconds", nullable: true },
 };
 
+interface ResultsQuery {
+  eventId: number;
+  q: string;
+  gender: Gender | null;
+  division: string;
+  sort: string;
+  dir: "asc" | "desc";
+  page: number;
+}
+
+/** One page of the results table, and how many athletes match in total. */
+async function queryResults({ eventId, q, gender, division, sort, dir, page }: ResultsQuery) {
+  const where = {
+    eventId,
+    ...(q && {
+      OR: [
+        { name: { contains: q, mode: "insensitive" as const } },
+        { bib: { contains: q, mode: "insensitive" as const } },
+      ],
+    }),
+    ...(gender !== null && { gender }),
+    ...(division && { division }),
+  };
+
+  const sortCol = SORTABLE_COLUMNS[sort];
+  // Ties, including everyone without a rank, fall back to finish time and then
+  // id. Without a unique last key, athletes could repeat or go missing between
+  // pages.
+  const orderBy = [
+    { [sortCol.key]: sortCol.nullable ? { sort: dir, nulls: "last" as const } : dir },
+    ...(sortCol.key === "finishSeconds"
+      ? []
+      : [{ finishSeconds: { sort: "asc" as const, nulls: "last" as const } }]),
+    { id: "asc" as const },
+  ];
+
+  const [total, athletes] = await Promise.all([
+    prisma.athlete.count({ where }),
+    prisma.athlete.findMany({
+      where,
+      orderBy,
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+      select: {
+        id: true,
+        bib: true,
+        name: true,
+        division: true,
+        status: true,
+        finishTime: true,
+        overallRank: true,
+        segments: {
+          orderBy: { segment: { displayOrder: "asc" } },
+          select: { segmentId: true, timeSeconds: true, gained: true, lost: true, net: true },
+        },
+      },
+    }),
+  ]);
+  return { total, athletes };
+}
+
+const cachedResults = cacheQuery("event-results", queryResults);
+
 export async function generateMetadata({ params }: Props) {
   const { slug, year } = await params;
   const event = await getEvent(slug, parseInt(year, 10));
@@ -67,7 +131,8 @@ export default async function EventPage({ params, searchParams }: Props) {
     ? (genderParam as Gender)
     : null;
   const division = first(sp.division) ?? "";
-  const sort = first(sp.sort) ?? "rank";
+  const sortParam = first(sp.sort) ?? "";
+  const sort = Object.hasOwn(SORTABLE_COLUMNS, sortParam) ? sortParam : "rank";
   const dir: "asc" | "desc" = first(sp.dir) === "desc" ? "desc" : "asc";
   const page = positiveInt(sp.page, 1);
 
@@ -76,54 +141,12 @@ export default async function EventPage({ params, searchParams }: Props) {
 
   const race = event.race;
 
-  // Build where clause
-  const where = {
-    eventId: event.id,
-    ...(q && {
-      OR: [
-        { name: { contains: q, mode: "insensitive" as const } },
-        { bib: { contains: q, mode: "insensitive" as const } },
-      ],
-    }),
-    ...(gender !== null && { gender }),
-    ...(division && { division }),
-  };
-
-  // Determine sort order
-  const sortCol = SORTABLE_COLUMNS[sort] ?? SORTABLE_COLUMNS.rank;
-  // Ties, including everyone without a rank, fall back to finish time and then
-  // id. Without a unique last key, athletes could repeat or go missing between
-  // pages.
-  const orderBy = [
-    { [sortCol.key]: sortCol.nullable ? { sort: dir, nulls: "last" as const } : dir },
-    ...(sortCol.key === "finishSeconds"
-      ? []
-      : [{ finishSeconds: { sort: "asc" as const, nulls: "last" as const } }]),
-    { id: "asc" as const },
-  ];
-
-  const [summary, total, athletes] = await Promise.all([
+  const filters: ResultsQuery = { eventId: event.id, q, gender, division, sort, dir, page };
+  // Searches rarely repeat, so caching them would only fill the cache.
+  const getResults = q || event.totalCount == null ? queryResults : cachedResults;
+  const [summary, { total, athletes }] = await Promise.all([
     getEventSummary(event),
-    prisma.athlete.count({ where }),
-    prisma.athlete.findMany({
-      where,
-      orderBy,
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-      select: {
-        id: true,
-        bib: true,
-        name: true,
-        division: true,
-        status: true,
-        finishTime: true,
-        overallRank: true,
-        segments: {
-          orderBy: { segment: { displayOrder: "asc" } },
-          select: { segmentId: true, timeSeconds: true, gained: true, lost: true, net: true },
-        },
-      },
-    }),
+    getResults(filters),
   ]);
   const { totalAthletes, startedCount, finisherCount, genders, divisions } = summary;
   const segmentCounts = event.segments.map((seg) => ({

@@ -6,7 +6,7 @@ import { BASE_URL } from "@/lib/site";
 // are included; athlete pages are not — a single big-city event can exceed
 // the 50k-URL sitemap limit on its own, and athlete pages are discoverable
 // from the event results pages anyway.
-export const revalidate = 86400;
+export const revalidate = 604800;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const races = await prisma.race.findMany({

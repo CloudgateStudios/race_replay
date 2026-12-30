@@ -1,29 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { unstable_cache } from "next/cache";
+import { cacheQuery } from "@/lib/data-cache";
 import { prisma } from "@/lib/prisma";
 import { yearsLabel } from "@/lib/formatting";
 import { first } from "@/lib/search-params";
 import { SearchInput } from "./search-input";
 
-const getRaces = unstable_cache(
-  () =>
-    prisma.race.findMany({
-      include: {
-        events: {
-          orderBy: { year: "desc" },
-          select: {
-            year: true,
-            type: true,
-            totalCount: true,
-          },
+const getRaces = cacheQuery("all-races", () =>
+  prisma.race.findMany({
+    include: {
+      events: {
+        orderBy: { year: "desc" },
+        select: {
+          year: true,
+          type: true,
+          totalCount: true,
         },
       },
-    }),
-  // Cached entries outlive a deploy, so rename this key when the selected
-  // fields change.
-  ["all-races-v2"],
-  { revalidate: 3600 }
+    },
+  })
 );
 
 export const metadata: Metadata = {

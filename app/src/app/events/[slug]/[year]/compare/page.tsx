@@ -1,57 +1,45 @@
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
-import { Gender } from "@/generated/prisma/client";
-import { getAthlete, getEvent } from "@/lib/events";
-import { first } from "@/lib/search-params";
-import { AthletePicker } from "./athlete-picker";
-import { ComparisonView } from "./comparison-view";
+import { getEvent, getEventSummary } from "@/lib/events";
+import { CompareClient } from "./compare-client";
 
-export const dynamic = "force-dynamic";
+// One cached page per event, whichever athletes are in the URL. Don't read
+// searchParams here: that would render, and query the database, on every
+// request. Athletes load from /api/compare after a click.
+export const revalidate = 604800;
 
 interface Props {
   params: Promise<{ slug: string; year: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export async function generateMetadata({ params, searchParams }: Props) {
+// Prerender nothing at build time, but opt in to caching: without
+// generateStaticParams, Next.js ignores `revalidate` on a dynamic route and
+// renders it on every request.
+export function generateStaticParams() {
+  return [];
+}
+
+export async function generateMetadata({ params }: Props) {
   const { slug, year } = await params;
-  const sp = await searchParams;
-  const a = first(sp.a);
-  const b = first(sp.b);
-  const event = a && b ? await getEvent(slug, parseInt(year, 10)) : null;
+  const event = await getEvent(slug, parseInt(year, 10));
   if (!event) return { title: "Compare Athletes", robots: { index: false } };
-  const race = event.race;
-  const title = `Compare · ${race.name} ${year}`;
   return {
-    title,
-    description: `Side-by-side leg breakdown for bibs ${a} and ${b} at ${race.name} ${year}.`,
+    title: `Compare · ${event.race.name} ${year}`,
+    description: `Side-by-side leg breakdown for two athletes at ${event.race.name} ${year}.`,
     robots: { index: false },
   };
 }
 
-export default async function ComparePage({ params, searchParams }: Props) {
+export default async function ComparePage({ params }: Props) {
   const { slug, year: yearStr } = await params;
-  const sp = await searchParams;
-  const bibA = first(sp.a);
-  const bibB = first(sp.b);
-  const q = first(sp.q) ?? "";
-  const genderParam = first(sp.gender) ?? "";
-  const division = first(sp.division) ?? "";
-  const gender = (Object.values(Gender) as string[]).includes(genderParam)
-    ? (genderParam as Gender)
-    : null;
   const year = parseInt(yearStr, 10);
   if (isNaN(year)) notFound();
 
   const event = await getEvent(slug, year);
   if (!event) notFound();
   const race = event.race;
-
-  // If we have both bibs, load them; otherwise show the picker
-  const [athleteA, athleteB] = await Promise.all([
-    bibA ? getAthlete(event.id, bibA) : null,
-    bibB ? getAthlete(event.id, bibB) : null,
-  ]);
+  const { genders, divisions } = await getEventSummary(event);
 
   return (
     <div>
@@ -70,26 +58,9 @@ export default async function ComparePage({ params, searchParams }: Props) {
         </p>
       </div>
 
-      {/* Athlete picker — shown when one or both bibs are missing */}
-      {(!athleteA || !athleteB) && (
-        <AthletePicker
-          slug={slug}
-          year={year}
-          event={event}
-          bibA={bibA}
-          bibB={bibB}
-          athleteAName={athleteA?.name}
-          athleteBName={athleteB?.name}
-          q={q}
-          gender={gender}
-          division={division}
-        />
-      )}
-
-      {/* Comparison table — shown when both athletes are loaded */}
-      {athleteA && athleteB && (
-        <ComparisonView slug={slug} year={year} athleteA={athleteA} athleteB={athleteB} />
-      )}
+      <Suspense>
+        <CompareClient slug={slug} year={year} genders={genders} divisions={divisions} />
+      </Suspense>
     </div>
   );
 }

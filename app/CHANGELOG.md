@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.14.1](https://github.com/CloudgateStudios/race_replay/compare/0.14.0...0.14.1) (2026-12-30)
+
+### Bug Fixes
+
+- stop crawlers keeping the production database awake ([#247](https://github.com/CloudgateStudios/race_replay/issues/247)) ([669c4ea](https://github.com/CloudgateStudios/race_replay/commit/669c4ea22b845506ca5afc4f8b2a8d8b46056a8f))
+
 ## [0.14.0](https://github.com/CloudgateStudios/race_replay/compare/0.13.1...0.14.0) (2026-12-30)
 
 ### Features

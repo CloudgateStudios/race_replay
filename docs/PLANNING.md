@@ -24,7 +24,6 @@ designed and batched before large-scale data ingestion.
 | 16 | N4 | Race series page (needs S1) |
 | 17 | N6 | Race comparison, two events side-by-side |
 | 18 | S3 | AthleteProfile model |
-| 19 | N2 | Athlete cross-race profile page (needs S3) |
 | 20 | N5 | Athlete personal bests (needs S3) |
 
 ### Phase 4 — Later / conditional
@@ -168,24 +167,15 @@ No schema change (needs env var `ADMIN_SECRET`).
 
 ### N2 — Athlete cross-race profile page (existing item #6)
 
-`/athletes/[id]` — all races an athlete has completed in the system, with
-overall net passes, finish time, rank per event.
+Done: `/athletes/[id]`. Best times belong to N5, since they only compare within
+one race distance.
 
-**What it shows:**
+**Still to decide:**
 
-- Name, gender, country, and divisions raced
-- Results per event: race, year, finish time, overall rank, net passes, and a
-  link to that event's athlete page
-- Totals: races and net passes
-
-Best times belong to N5, since they only compare within one race distance.
-
-**Schema dependency:** S3 (`AthleteProfile`) required. Grouping by
-`normalizedName` alone would mix up different people. Using the profile `id` in
-the URL also avoids having to resolve name collisions in slugs.
-
-**Still to decide:** whether athletes can claim, correct, or opt out of a
-profile, and whether that needs accounts.
+- Whether athletes can claim, correct, or opt out of a profile, and whether that
+  needs accounts. For now the page has a link to report problems by email.
+- Whether search engines should index profiles. They are told not to for now,
+  because a profile can include someone else's results.
 
 ---
 

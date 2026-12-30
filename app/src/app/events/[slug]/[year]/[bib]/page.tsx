@@ -13,6 +13,7 @@ import {
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Badge } from "@/components/ui/badge";
 import { ShareButton } from "@/components/share-button";
+import { StatCard } from "@/components/stat-card";
 import {
   Table,
   TableBody,
@@ -74,6 +75,7 @@ export default async function AthletePage({ params }: Props) {
   const totalPassed = athlete.segments.reduce((sum, s) => sum + (s.gained ?? 0), 0);
   const totalLost = athlete.segments.reduce((sum, s) => sum + (s.lost ?? 0), 0);
   const status = statusLabel(athlete.status);
+  const profileResults = athlete.profile?._count.appearances ?? 0;
 
   // Pre-compute cumulative times in segment display order so we can reference
   // them by index in the render — avoids mutating a variable inside JSX which
@@ -126,6 +128,14 @@ export default async function AthletePage({ params }: Props) {
           <Badge variant="secondary">Bib {athlete.bib}</Badge>
           {status && <Badge variant="outline">{status}</Badge>}
         </div>
+        {athlete.profile && profileResults > 1 && (
+          <Link
+            href={`/athletes/${athlete.profile.id}`}
+            className="text-primary-text mt-3 inline-block text-sm font-medium underline underline-offset-4"
+          >
+            See all {profileResults} race results →
+          </Link>
+        )}
       </div>
 
       {/* Rank summary — gender/division label includes the category value */}
@@ -233,30 +243,6 @@ export default async function AthletePage({ params }: Props) {
       >
         ← Back to {race.name} {year} results
       </Link>
-    </div>
-  );
-}
-
-function StatCard({
-  label,
-  detail,
-  value,
-}: {
-  label: string;
-  detail?: string;
-  value: string | null;
-}) {
-  return (
-    <div className="bg-card flex flex-col justify-between rounded-xl border p-4 shadow-sm">
-      <div>
-        <p className="text-muted-foreground text-sm">{label}</p>
-        {detail && <p className="text-muted-foreground text-xs">{detail}</p>}
-      </div>
-      <p
-        className={`mt-1 text-2xl font-bold tabular-nums ${value == null ? "text-muted-foreground" : ""}`}
-      >
-        {value ?? "—"}
-      </p>
     </div>
   );
 }

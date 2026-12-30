@@ -40,13 +40,13 @@ export function netColor(net: number | null): string {
  * Formats a net passing value for display.
  *
  * - Returns "—" for null.
- * - Prefixes positive values with "+".
- * - Negative values are returned as-is (e.g. "-3").
+ * - Prefixes positive values with "+" (e.g. "+12").
+ * - Separates thousands (e.g. "-4,108").
  */
 export function netLabel(net: number | null): string {
   if (net == null) return "—";
-  if (net > 0) return `+${net}`;
-  return String(net);
+  const label = net.toLocaleString("en-US");
+  return net > 0 ? `+${label}` : label;
 }
 
 /**

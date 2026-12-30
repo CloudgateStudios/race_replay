@@ -21,7 +21,7 @@ export const getEvent = cache(async (slug: string, year: number) => {
 
 export type EventWithSegments = NonNullable<Awaited<ReturnType<typeof getEvent>>>;
 
-/** Looks up an athlete by bib, with leg results in display order. */
+/** Looks up an athlete by bib, with leg results in display order and their profile. */
 export const getAthlete = cache(async (eventId: number, bib: string) => {
   const athlete = await prisma.athlete.findUnique({
     where: { eventId_bib: { eventId, bib } },
@@ -30,6 +30,7 @@ export const getAthlete = cache(async (eventId: number, bib: string) => {
         include: { segment: true },
         orderBy: { segment: { displayOrder: "asc" } },
       },
+      profile: { select: { id: true, _count: { select: { appearances: true } } } },
     },
   });
   return athlete && { ...athlete, segments: clearMissingPasses(athlete.segments) };

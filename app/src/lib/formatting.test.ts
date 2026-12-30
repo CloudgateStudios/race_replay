@@ -105,6 +105,11 @@ describe("netLabel", () => {
     expect(netLabel(-1)).toBe("-1");
     expect(netLabel(-42)).toBe("-42");
   });
+
+  it("separates thousands", () => {
+    expect(netLabel(1234)).toBe("+1,234");
+    expect(netLabel(-4108)).toBe("-4,108");
+  });
 });
 
 describe("formatDate", () => {

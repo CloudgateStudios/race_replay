@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
+import { CONTACT_EMAIL } from "@/lib/site";
 
 function escHtml(str: string): string {
   return str
@@ -125,7 +126,7 @@ export async function POST(req: Request) {
     await transporter.sendMail({
       from: `"Race Replay" <${process.env.GMAIL_USER}>`,
       replyTo: cleanEmail || undefined,
-      to: "race-request@racereplay.app",
+      to: CONTACT_EMAIL,
       subject: `Race Request: ${raceName}`,
       text: [
         `Race Name: ${raceName}`,

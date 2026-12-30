@@ -99,6 +99,7 @@ Enums:
 /events/[slug]/[year]           → Athlete table (search, filter, sort, paginate)
 /events/[slug]/[year]/[bib]     → Athlete detail (leg-by-leg breakdown, race history)
 /events/[slug]/[year]/compare   → Head-to-head comparison (?a=<bib>&b=<bib>)
+/athletes/[id]                  → Athlete profile (results across all races)
 /request-race                   → Form to request a new race
 /about                          → About page
 /api/request-race               → POST endpoint that emails race requests

@@ -23,7 +23,7 @@ import {
 import { getProfile } from "@/lib/profiles";
 import { BASE_URL, CONTACT_EMAIL } from "@/lib/site";
 
-export const revalidate = 3600;
+export const revalidate = 604800;
 
 interface Props {
   params: Promise<{ id: string }>;

@@ -102,6 +102,7 @@ Enums:
 /athletes/[id]                  → Athlete profile (results across all races)
 /request-race                   → Form to request a new race
 /about                          → About page
+/api/compare                    → POST endpoint that loads the athletes for a comparison
 /api/request-race               → POST endpoint that emails race requests
 ```
 
@@ -241,6 +242,19 @@ Run these from the `app/` directory.
 
 The scraper has no dependencies or `package.json`. Its tests are run directly with Node; see [scraper/README.md](scraper/README.md#unit-tests).
 
+### Caching
+
+Neon bills for the time the database is awake, so the site avoids querying it. Pages and query results are cached until the next deploy, or for a week if there isn't one. After ingesting, redeploy to clear them:
+
+```bash
+gh workflow run deploy_dev.yaml                               # Dev
+gh workflow run deploy_prod.yaml -f version=<current version> # Prod
+```
+
+After several ingests, one deploy at the end is enough. A new event may appear sooner, but don't count on it.
+
+The compare page loads athletes only after a click, and its API route checks for bots with [Vercel BotID](https://vercel.com/docs/botid). Each pair of athletes has its own URL, so crawlers that follow them would otherwise keep the database awake. For the same reason, open comparisons with `CompareButton` rather than a link.
+
 ### Data Fixes
 
 Changes to existing data ship as Prisma migrations (`app/prisma/migrations/`), not as scripts, so they run automatically on every deploy.
@@ -308,4 +322,4 @@ To add a new word, put it in whichever file fits and commit.
 2. Run `node scraper/racereplay.mjs <event-id> --appid <id>` (or the equivalent for another provider) to produce a `_passing.csv`
 3. Choose a URL slug (e.g. `im-703-chattanooga`) and add it to `app/scripts/races.config.json` with location, country, distance, series, website, and any `segmentNames` mapping
 4. Run the ingest script against the target database (try `--dry-run` first)
-5. The race's results page works as soon as ingest finishes — no code changes needed. The home page, race list, race pages and athlete pages are cached, so additions and corrections can take up to an hour to show there
+5. Redeploy the environment you ingested into, so the site shows the new data (see [Caching](#caching)). No code changes needed

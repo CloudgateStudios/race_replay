@@ -688,6 +688,13 @@ async function main() {
   console.log("Linking athletes to their results in other races...");
   console.log(`${formatSummary(await linkEventProfiles(prisma, event.id))}\n`);
 
+  console.log(
+    "The website caches its pages until the next deploy, or for up to a week.\n" +
+      "Once you've finished ingesting, redeploy to show the new data:\n" +
+      "  Dev:   gh workflow run deploy_dev.yaml\n" +
+      "  Prod:  gh workflow run deploy_prod.yaml -f version=<current version>\n"
+  );
+
   await prisma.$disconnect();
 }
 

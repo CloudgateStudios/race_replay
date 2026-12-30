@@ -1,4 +1,7 @@
-import Link from "next/link";
+"use client";
+
+import { useRouter } from "next/navigation";
+import { CompareButton } from "@/components/compare-button";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -8,57 +11,35 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Gender } from "@/generated/prisma/client";
-import { getEventSummary, type EventWithSegments } from "@/lib/events";
-import { prisma } from "@/lib/prisma";
-import { PickerRow } from "./picker-row";
+import { compareUrl, PICKER_LIMIT, selectBib, type PickerAthlete } from "@/lib/compare";
 import { rankLabel } from "@/lib/formatting";
 import { EventFilters } from "../filters";
 
+interface Props {
+  slug: string;
+  year: number;
+  bibA: string;
+  bibB: string;
+  athleteAName?: string;
+  athleteBName?: string;
+  athletes: PickerAthlete[];
+  genders: string[];
+  divisions: string[];
+}
+
 /** Filterable athlete list for choosing the two bibs to compare. */
-export async function AthletePicker({
+export function AthletePicker({
   slug,
   year,
-  event,
   bibA,
   bibB,
   athleteAName,
   athleteBName,
-  q,
-  gender,
-  division,
-}: {
-  slug: string;
-  year: number;
-  event: EventWithSegments;
-  bibA?: string;
-  bibB?: string;
-  athleteAName?: string;
-  athleteBName?: string;
-  q: string;
-  gender: Gender | null;
-  division: string;
-}) {
-  const [athletes, { genders, divisions }] = await Promise.all([
-    prisma.athlete.findMany({
-      where: {
-        eventId: event.id,
-        status: "FIN",
-        ...(q && {
-          OR: [
-            { name: { contains: q, mode: "insensitive" } },
-            { bib: { contains: q, mode: "insensitive" } },
-          ],
-        }),
-        ...(gender !== null && { gender }),
-        ...(division && { division }),
-      },
-      orderBy: { overallRank: "asc" },
-      take: 100,
-      select: { bib: true, name: true, division: true, overallRank: true, finishTime: true },
-    }),
-    getEventSummary(event),
-  ]);
+  athletes,
+  genders,
+  divisions,
+}: Props) {
+  const router = useRouter();
 
   return (
     <div className="space-y-6">
@@ -68,8 +49,9 @@ export async function AthletePicker({
         <SlotChip label="Athlete B" bib={bibB} name={athleteBName} color="orange" />
       </div>
 
-      {/* Filters — reuses the same EventFilters component as the results page */}
-      <EventFilters genders={genders} divisions={divisions} />
+      {/* Filters — reuses the same EventFilters component as the results page.
+          Choosing an athlete clears them, so the key resets the search box. */}
+      <EventFilters key={`${bibA}|${bibB}`} genders={genders} divisions={divisions} />
 
       {/* Instructions */}
       <p className="text-muted-foreground text-sm">
@@ -79,8 +61,8 @@ export async function AthletePicker({
             ? "Now select Athlete B."
             : "Now select Athlete A."}{" "}
         <span className="tabular-nums">
-          {athletes.length === 100
-            ? "Showing first 100 results — use filters to narrow down."
+          {athletes.length === PICKER_LIMIT
+            ? `Showing first ${PICKER_LIMIT} results — use filters to narrow down.`
             : `${athletes.length} athlete${athletes.length !== 1 ? "s" : ""} shown.`}
         </span>
       </p>
@@ -102,19 +84,7 @@ export async function AthletePicker({
             {athletes.map((a) => {
               const isA = a.bib === bibA;
               const isB = a.bib === bibB;
-              // Build the href for clicking this row: an already-selected
-              // athlete keeps both slots; otherwise fill the empty A slot
-              // first, then B (replacing B when both are already set).
-              let nextA = bibA;
-              let nextB = bibB;
-              if (!isA && !isB) {
-                if (!bibA) nextA = a.bib;
-                else nextB = a.bib;
-              }
-              const nextParams = new URLSearchParams();
-              if (nextA) nextParams.set("a", nextA);
-              if (nextB) nextParams.set("b", nextB);
-              const href = `/events/${slug}/${year}/compare?${nextParams.toString()}`;
+              const next = selectBib(bibA, bibB, a.bib);
 
               const cells = (
                 <>
@@ -122,11 +92,16 @@ export async function AthletePicker({
                     {rankLabel(a.overallRank) ?? "—"}
                   </TableCell>
                   <TableCell className="font-medium">
-                    <Link href={href} className="hover:text-primary-text block transition-colors">
+                    <CompareButton
+                      slug={slug}
+                      year={year}
+                      {...next}
+                      className="hover:text-primary-text block w-full text-left transition-colors"
+                    >
                       {a.name}
                       {isA && <span className="text-side-a ml-2 text-xs font-bold">A</span>}
                       {isB && <span className="text-side-b ml-2 text-xs font-bold">B</span>}
-                    </Link>
+                    </CompareButton>
                   </TableCell>
                   <TableCell className="text-muted-foreground">{a.bib}</TableCell>
                   <TableCell>
@@ -135,12 +110,14 @@ export async function AthletePicker({
                   <TableCell className="font-mono tabular-nums">{a.finishTime ?? "—"}</TableCell>
                   <TableCell>
                     {!isA && !isB && (
-                      <Link
-                        href={href}
+                      <CompareButton
+                        slug={slug}
+                        year={year}
+                        {...next}
                         className="text-muted-foreground hover:text-foreground text-xs transition-colors"
                       >
                         {!bibA ? "Set as A →" : !bibB ? "Set as B →" : "Swap B →"}
-                      </Link>
+                      </CompareButton>
                     )}
                   </TableCell>
                 </>
@@ -151,9 +128,18 @@ export async function AthletePicker({
                   {cells}
                 </TableRow>
               ) : (
-                <PickerRow key={a.bib} href={href}>
+                <TableRow
+                  key={a.bib}
+                  className="hover:bg-muted/50 cursor-pointer"
+                  // The buttons inside are the way in for keyboards and screen
+                  // readers; this makes the rest of the row clickable too.
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest("button")) return;
+                    router.push(compareUrl(slug, year, next.a, next.b));
+                  }}
+                >
                   {cells}
-                </PickerRow>
+                </TableRow>
               );
             })}
           </TableBody>

@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { RaceTypeIcon } from "@/components/race-type-icon";
 
-export const revalidate = 3600;
+export const revalidate = 604800;
 
 export default async function HomePage() {
   // Latest 3 events by date across all races

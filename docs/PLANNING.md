@@ -23,8 +23,7 @@ designed and batched before large-scale data ingestion.
 |---|------|-------------|
 | 16 | N4 | Race series page (needs S1) |
 | 17 | N6 | Race comparison, two events side-by-side |
-| 18 | S3 | AthleteProfile model |
-| 20 | N5 | Athlete personal bests (needs S3) |
+| 20 | N5 | Athlete personal bests |
 
 ### Phase 4 — Later / conditional
 > Lower urgency or dependent on external factors.
@@ -48,67 +47,6 @@ See [`app/prisma/schema.prisma`](../app/prisma/schema.prisma).
 > These should be decided and migrated **before** heavy data ingestion.
 > Each is a nullable addition (zero downtime), but the backfill effort
 > grows linearly with row count.
-
-### S3 — Stable athlete identity (`AthleteProfile`)
-
-**Problem:** `normalizedName` is duplicated across every event row, and it isn't
-enough to identify a person: different athletes share names. There's no canonical
-"person" record. This matters for:
-
-- `/athletes/[id]` cross-race profile pages (item #6)
-- Deduplication when the same athlete appears with slightly different spellings
-- Future features like athlete-claimed profiles or opt-out
-
-**Schema:** done. See `AthleteProfile` and `Athlete.profileId` in
-[`schema.prisma`](../app/prisma/schema.prisma). The name index is deliberately not
-unique, because different people share names. When filling it in:
-
-- `displayName` is the spelling from the latest result.
-- `gender` is `Unknown` until a result supplies one.
-- `country` comes from the latest result that has one, and is otherwise blank.
-
-**Steps:**
-
-1. ~~Add the `AthleteProfile` table and nullable `profileId` on `Athlete`.~~ Done.
-2. ~~Link results to profiles on ingest, using the matching rules below.~~ Done.
-3. Run `scripts/link-profiles.ts` once on production, after the release that
-   includes it, to link the results already there.
-
-**Matching rules:**
-
-Match on `normalizedName` plus an age group that allows for the same birth year.
-Race history and profiles share the code in
-[`athlete-match.ts`](../app/src/lib/athlete-match.ts). When unsure, leave `profileId` null: a missing link is better than showing
-someone another person's results.
-
-| Case | Rule |
-|------|------|
-| Age groups can't share a birth year (one year of slack) | Different people |
-| Genders differ | Different people, unless either is `Unknown` |
-| Countries differ, or one is blank | Ignore, except to choose between two candidates |
-| No age group (pro, open) | Link only when nobody else has the name |
-| Two equally good matches in one event | Leave unlinked |
-| Relay teams, blank or anonymous names | Never create a profile |
-
-**Where the rules come from:** a December 2026 check of all production data (19
-events, 28,929 results). It replaced the name + gender + country rule from #67.
-
-- Of 53 same-race pairs that only country kept apart, 52 had fitting age groups.
-  People often list a different country from one year to the next.
-- Name + gender + country still joined 37 pairs with conflicting age groups.
-- `myraceresult` and `raceresults360` never supply a country.
-
-**Known limit:** two people with the same name and a similar age look like one
-person unless they enter the same event. Judging by how often that happens within
-one event, very roughly 2% of links between results join two people, mostly those
-with common names. Decide how to correct bad matches, e.g.
-a small override table that links or unlinks specific rows and survives a
-re-ingest.
-
-**Unlocks:** Item #6 (cross-race profile page), clean URL (`/athletes/[id]`),
-future athlete search.
-
----
 
 ### S4 — Segment position snapshots (for replay/animation)
 
@@ -167,8 +105,40 @@ No schema change (needs env var `ADMIN_SECRET`).
 
 ### N2 — Athlete cross-race profile page (existing item #6)
 
-Done: `/athletes/[id]`. Best times belong to N5, since they only compare within
-one race distance.
+Done: `/athletes/[id]`. Existing production results were linked in December 2026,
+and ingest links new ones as it loads them. Best times belong to N5, since they
+only compare within one race distance.
+
+**Matching rules:**
+
+Match on `normalizedName` plus an age group that allows for the same birth year.
+Race history and profiles share the code in
+[`athlete-match.ts`](../app/src/lib/athlete-match.ts). When unsure, leave `profileId` null: a missing link is better than showing
+someone another person's results.
+
+| Case | Rule |
+|------|------|
+| Age groups can't share a birth year (one year of slack) | Different people |
+| Genders differ | Different people, unless either is `Unknown` |
+| Countries differ, or one is blank | Ignore, except to choose between two candidates |
+| No age group (pro, open) | Link only when nobody else has the name |
+| Two equally good matches in one event | Leave unlinked |
+| Relay teams, blank or anonymous names | Never create a profile |
+
+**Where the rules come from:** a December 2026 check of all production data (19
+events, 28,929 results). It replaced the name + gender + country rule from #67.
+
+- Of 53 same-race pairs that only country kept apart, 52 had fitting age groups.
+  People often list a different country from one year to the next.
+- Name + gender + country still joined 37 pairs with conflicting age groups.
+- `myraceresult` and `raceresults360` never supply a country.
+
+**Known limit:** two people with the same name and a similar age look like one
+person unless they enter the same event. Judging by how often that happens within
+one event, very roughly 2% of links between results join two people, mostly those
+with common names. Decide how to correct bad matches, e.g.
+a small override table that links or unlinks specific rows and survives a
+re-ingest.
 
 **Still to decide:**
 
@@ -196,9 +166,8 @@ On the athlete profile or detail page, surface personal bests:
 - Best overall rank
 - Most net passes in a single race
 
-**Schema dependency:** S3 (`AthleteProfile`) makes this trivially queryable
-across races. Don't group by `normalizedName` alone in the meantime; it mixes up
-athletes who share a name.
+No schema change: group by `Athlete.profileId`, not `normalizedName`, which mixes
+up athletes who share a name.
 
 ---
 

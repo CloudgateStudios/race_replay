@@ -80,3 +80,84 @@ export function pickSameAthlete<T extends MatchableResult>(
     return sameCountry.length === 1 ? sameCountry : [];
   });
 }
+
+/** A result from any race, for sorting namesakes into people. */
+export interface CrossRaceResult extends MatchableResult {
+  event: { id: number; year: number };
+}
+
+/** Relay entries carry a team's name, not a person's. Some sources cut the word short. */
+// cspell:ignore rela
+export function isRelay(division: string): boolean {
+  return /rela/i.test(division);
+}
+
+function groupBy<T, K>(items: T[], key: (item: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>();
+  for (const item of items) groups.set(key(item), [...(groups.get(key(item)) ?? []), item]);
+  return groups;
+}
+
+/** Nobody races the same event twice, so a repeated event means several people. */
+function repeatsEvent(results: CrossRaceResult[]): boolean {
+  return new Set(results.map((r) => r.event.id)).size < results.length;
+}
+
+/** Splits results that must be several people by country, dropping those that stay unclear. */
+function splitByCountry<T extends CrossRaceResult>(results: T[]): T[][] {
+  if (!repeatsEvent(results)) return [results];
+  const withCountry = results.filter((r) => r.country);
+  return [...groupBy(withCountry, (r) => r.country).values()].filter((g) => !repeatsEvent(g));
+}
+
+/**
+ * Finds the largest sets of results that could share a birth year. A result in
+ * more than one set could belong to either person, so it is left out of both.
+ */
+function groupByAge<T extends CrossRaceResult>(results: T[]): T[][] {
+  // Ages are ranges of birth years, so every set of results that all fit each
+  // other shares the latest "earliest birth year" of one of its members.
+  const earliest = (r: T) => r.event.year - parseAgeGroup(r.division)!.max;
+  const sets = results.map((anchor) =>
+    results.filter((r) => earliest(r) <= earliest(anchor) && compareAges(r, anchor) === "fits")
+  );
+  const largest = sets.filter(
+    (set, i) =>
+      !sets.some(
+        (other, j) =>
+          (other.length > set.length || (other.length === set.length && j < i)) &&
+          set.every((r) => other.includes(r))
+      )
+  );
+  return largest
+    .map((set) => set.filter((r) => largest.filter((other) => other.includes(r)).length === 1))
+    .filter((set) => set.length > 0);
+}
+
+function groupOneGender<T extends CrossRaceResult>(results: T[]): T[][] {
+  const { dated = [], undated = [] } = Object.fromEntries(
+    groupBy(results, (r) => (parseAgeGroup(r.division) ? "dated" : "undated"))
+  );
+  if (dated.length === 0) return undated.length > 0 ? splitByCountry(undated) : [];
+
+  const people = groupByAge(dated).flatMap(splitByCountry);
+  // Without an age group, only the name is left to go on, so it has to belong
+  // to one person.
+  const isOnePerson = people.length === 1 && people[0].length === dated.length;
+  if (isOnePerson && !repeatsEvent(results)) return [results];
+  return people;
+}
+
+/**
+ * Sorts every result with the same normalized name, from all races, into one
+ * group per person. Results that can't be placed with confidence are left out.
+ */
+export function groupByPerson<T extends CrossRaceResult>(namesakes: T[]): T[][] {
+  const results = namesakes.filter((r) => !isRelay(r.division));
+  const known = results.filter((r) => r.gender !== "Unknown");
+  const byGender = groupBy(known, (r) => r.gender);
+  // An unknown gender only matters when the name is used by more than one.
+  return byGender.size > 1
+    ? [...byGender.values()].flatMap(groupOneGender)
+    : groupOneGender(results);
+}

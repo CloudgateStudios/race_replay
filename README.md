@@ -80,7 +80,7 @@ AthleteProfile (normalizedName, displayName, gender, country)
   └── Athlete (via an optional profileId)
 ```
 
-A `Race` groups all years of the same event under one slug. An `Event` is one year of one race. `Segment` is a leg (e.g. Swim, T1, Bike, T2, Run). `AthleteSegment` holds the passing counts for one athlete in one leg. `CategoryResult` stores the athlete total for each category (e.g. each division), written at ingest time. `normalizedName` (lowercased, accents and punctuation stripped) is indexed and used, with age group and gender, to match the same athlete across years of a race (see `src/lib/athlete-match.ts`). `AthleteProfile` will link one person's results across races; nothing fills it in yet.
+A `Race` groups all years of the same event under one slug. An `Event` is one year of one race. `Segment` is a leg (e.g. Swim, T1, Bike, T2, Run). `AthleteSegment` holds the passing counts for one athlete in one leg. `CategoryResult` stores the athlete total for each category (e.g. each division), written at ingest time. `normalizedName` (lowercased, accents and punctuation stripped) is indexed and used, with age group and gender, to match the same athlete across years of a race (see `src/lib/athlete-match.ts`). `AthleteProfile` links one person's results across races, using the same rules. Results that can't be placed with confidence have no profile.
 
 Enums:
 
@@ -209,6 +209,15 @@ To load into the Neon dev database instead of local Docker:
 ```bash
 DATABASE_URL="postgresql://..." npx tsx scripts/ingest.ts ...
 ```
+
+Ingest also links the event's athletes to their profiles. To link everything already in a database, or to apply a change to the matching rules, run:
+
+```bash
+npx tsx scripts/link-profiles.ts --dry-run   # report changes, write nothing
+npx tsx scripts/link-profiles.ts
+```
+
+It is safe to re-run, and people keep the same profile ID.
 
 ---
 

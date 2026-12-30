@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.14.0](https://github.com/CloudgateStudios/race_replay/compare/0.13.1...0.14.0) (2026-12-30)
+
+### Features
+
+- add athlete profile pages ([#244](https://github.com/CloudgateStudios/race_replay/issues/244)) ([6677f35](https://github.com/CloudgateStudios/race_replay/commit/6677f35a23054c1e264eaf56516ad29010707aea))
+- add athlete profile table ([#242](https://github.com/CloudgateStudios/race_replay/issues/242)) ([e5073da](https://github.com/CloudgateStudios/race_replay/commit/e5073da6ad819fbc2b4cd77fc1e185d802dd5797))
+- link results to athlete profiles across races ([#243](https://github.com/CloudgateStudios/race_replay/issues/243)) ([c796328](https://github.com/CloudgateStudios/race_replay/commit/c7963289c0d7e30e25819b3c07706e4f247c86cb))
+
+### Bug Fixes
+
+- match race history by age group instead of country ([#241](https://github.com/CloudgateStudios/race_replay/issues/241)) ([ca1a278](https://github.com/CloudgateStudios/race_replay/commit/ca1a27857734dc79cdb5281edd46d2f12341c245))
+- stop race history mixing up athletes who share a name ([#240](https://github.com/CloudgateStudios/race_replay/issues/240)) ([f9d4a4c](https://github.com/CloudgateStudios/race_replay/commit/f9d4a4cb92835351f452730a36835f3a7e4d2cf5))
+
 ## [0.13.1](https://github.com/CloudgateStudios/race_replay/compare/0.13.0...0.13.1) (2026-12-29)
 
 ### Bug Fixes
